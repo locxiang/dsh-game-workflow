@@ -1,6 +1,6 @@
 # dsh-game-workflow
 
-`dsh-game-workflow` 1.3.1 是 DeepSeek Harness（DSH）的本地插件 bundle，把“从零到一做一个可发布的小游戏”做成**全流程留在对话里的 AI 游戏导演**体验。在“游戏开发模式”会话里像聊天一样说想要的感觉，AI 导演会一次只问一个关键问题、给推荐、找同类游戏的截图和预告片帮你理解画面与玩法，并替你写方向、切片、工作单和试玩记录；**你只负责聊喜好、批准、亲手试玩和最终拍板**。新项目默认使用 **Studio 流程：可试玩垂直切片、真实测试和独立 Git 提交**；旧项目保留原有阶段流程。每张实现工单都有可回看、可回炉的循环版本；你和团队也可以按需求关联美术资产，用 `game_art` 记录方案、真实制作与验收，而不让 AI 先做完再让你“选”。
+`dsh-game-workflow` 1.4.0 是 DeepSeek Harness（DSH）的本地插件 bundle，把“从零到一做一个可发布的小游戏”做成**全流程留在对话里的 AI 游戏导演**体验。在“游戏开发模式”会话里像聊天一样说想要的感觉，AI 导演会一次只问一个关键问题、给推荐、找同类游戏的截图和预告片帮你理解画面与玩法，并替你写方向、切片、工作单和试玩记录；**你只负责聊喜好、批准、亲手试玩和最终拍板**。新项目默认使用 **Studio 流程：按本作分析项目专属生产域、逐项设计验收、可试玩垂直切片、真实测试和独立 Git 提交**；旧项目保留原有阶段流程。每张实现工单都有可回看、可回炉的循环版本；你和团队也可以按需求关联美术资产，用 `game_art` 记录方案、真实制作与验收，而不让 AI 先做完再让你“选”。
 
 默认不会把你带去另一个页面：会话页就是主操作面，右侧 **“游戏进度”** 会自动显示阶段、下一步和 AI 草案；条件成熟时还会出现**由你本人点击**的轻量拍板按钮（批准工作单、确认通过、归档批次或 G5 决定）。完整工作台页面仍保留，但只作为右侧进度页底部的高级后备。
 
@@ -11,8 +11,8 @@
 新项目默认走适合新手的**功能包生产流程**，不再要求用户逐门填写 G1–G7 或理解切片/工作单术语；旧的 classic / Studio 切片流程保留给已有项目与愿意使用的进阶用户。
 
 - **八个步骤**在右侧「游戏进度」顶部显示：想清楚游戏 → 游戏设计蓝图 → 风险原型 → 可玩垂直切片 → 锁定玩法并排好生产 → 做成可玩功能 → 内容完整与打磨 → 发布候选。已实现部分按真实状态推进，当前该做什么直接写在下一步卡片里。
-- **七条并行生产线**：玩法/系统、操作/手感、界面/反馈、画面/美术、声音、内容/叙事、技术/架构。每拉一条都从玩家价值讲到实现边界；一个功能包可以跨多条线，但由负责模块的团队按依赖顺序落地。
-- **功能包是基本单位**：状态依次为 待设计 → 待你确认设计 → 待实现 → 待你试玩 → 已完成（另有暂缓）。每个包有玩家故事、范围、不做项、验收、试玩步骤、服务端规则、内容/美术需求与涉及的生产线；保存在 `state.production`，并生成 `docs/GAME_PLAN.md` 和 `docs/design/F-xxx.md`。
+- **项目专属生产域（按玩法分析，1–10 个，按需）**：新 Studio 项目默认 `production.domains = {}`，不再固定七个生产域。AI 先用 `set_vision` 写清愿景，再根据这款游戏真正要玩的体验用 `action="studio"` 的 `fields_json` 提交 `{"op":"set_domains","analysis":"为什么按这款游戏拆成这些域、哪些常见系统本作不需要","domains":[{"id":"core-rules","title":"核心规则","short":"规则","icon":"target","question":"这个域必须回答的关键设计问题","description":"...","note":"本作取舍/边界","deliverables":["..."],"promptPoints":["..."],"applicable":true}]}` 定义域。共 1–10 个，按实际分析决定，简单街机通常 2–4 个、复杂游戏可更多，不强迫固定数字，也不为无关系统建域（俄罗斯方块/打飞机不设背包、剧情；生存/RPG 才可能需要世界、背包、角色、剧情）。`id` 小写字母开头，只含小写字母/数字/连字符，最长 32；`title`≤60 字、`short`≤16 字、`question` 必填≤300 字、`description`≤1200 字、`note`≤2000 字、`analysis` 必填≤2000 字；可选 `deliverables`≤6 项、`promptPoints`≤8 项；`applicable:false` 必须在 `note` 写原因；`icon` 只能从 `flag`/`target`/`folder`/`users`/`book`/`image`/`refresh`/`gamepad`/`sparkles`/`play`/`clock`/`list`/`message`/`edit`/`file` 中选。之后用 `plan_domain` 更新任一已定义域，`upsert_feature` 的 `feature.domain` 必须是本项目已定义域。`set_domains` 是全量替换：旧七域 id 可复用、旧项目 state 自动保留原有七域不丢数据，但不得删除已有功能包引用的域（否则报 `DOMAIN_IN_USE`）。右侧看板动态显示 `ProductionView.domainAnalysis` 与各域 `icon`。
+- **功能包是基本单位**：状态依次为 待设计 → 待你确认设计 → 待实现 → 待你试玩 → 已完成（另有暂缓）。每个包有玩家故事、范围、不做项、验收、试玩步骤、服务端规则、内容/美术需求与归属生产域；保存在 `state.production`，并生成 `docs/GAME_PLAN.md` 和 `docs/design/F-xxx.md`。
 - **每一步都让用户拍板**：设计由用户通过对话卡或右侧「通过设计 / 要改」确认；实现只在该确认之后。交付后用户先亲手试玩，再在对话卡或右侧选「验收通过 / 退回返工 / 退回重新设计」。AI 不能批准设计、验收功能包、接受需求、代选美术方案或替用户试玩；验收与退回都有 owner-only 服务校验。所有计划功能包都验收完后，AI 用 `confirm_release` 请用户选择「确认发布 / 先不发布」，用户未确认前项目不会标记完成。
 - **关联需求跟着功能包的真实进度走**：功能包关联的需求会从待排期进入已排入；开工时进入进行中，提交试玩后进入待验收；只有用户本人验收通过该功能包，关联需求才完成。退回返工或重设计会把关联需求放回已排入，用户点过“需要修改”的旧提交不会被自动完成。
 - **交付必须真有证据**：`feature_start` 记录开工时的 Git 基线；`feature_submit` 前插件会独立核对相对基线的新独立提交、干净的源码工作区，并由插件真实执行 `npm run test`、`npm run typecheck`、`npm run build`。只改文档、没有提交、口头声称通过或削弱检查都不会进入待试玩状态。
@@ -227,6 +227,7 @@ G5 没有实现工作单，也不接受 Lead 的实现报告。Lead 只能通过
 | `submit_report` | G1/G2/G3/G4/G6/G7 | `summary`（必填，≤6000 字符）、`checks`、`risks`、`team_summary` | 登记本轮结果。工作单阶段需已批准的工作单和有效字段；**G3/G4/G6/G7 必须填写 `team_summary`**。提交后状态仍等待用户验收/试玩，**不会过门**。 |
 | `add_requirement` | 任意当前阶段 | `fields_json`：**JSON 字符串** `{"title":"...","detail":"...","kind":"...","priority":"..."}`；`title` 必填（≤120 字符），`detail`（≤2000 字符）、`kind`（`feature`/`content`/`fix`/`polish`/`tech`）、`priority`（`P0`/`P1`/`P2`）可选 | 把用户在对话里说出的新想法、bug 或后续事项登记进同一个需求池，编号 `R-001` 递增，初始状态为待排期、来源为 AI。上限 500 条；不自动并入当前工作单。 |
 | `update_requirement` | 任意当前阶段 | `fields_json`：**JSON 字符串** `{"id":"R-001","title":"...","detail":"...","kind":"...","priority":"...","status":"...","workOrderId":"W-xxx"}`；`id` 必填，其余可选；`status` 不含 `done`，`workOrderId` 可传 null/空串解除关联 | 整理需求并在排期时关联当前工作单。AI 把状态设为 `done` 会被 `AGENT_SCOPE` 拒绝。提交报告后关联条目自动变为待用户验收。 |
+| `studio` | 新 Studio 功能包流程；旧 Studio G2 蓝图/切片与 G3/G4 实现 | `fields_json`：**JSON 字符串**，含 `op` | 新功能包流程：`set_vision`（先写愿景、1–3 条支柱、nonGoals）、`set_domains`（必须已有愿景；`analysis` 必填≤2000 字 + `domains` 1–10 个，按本作实际玩法拆分，不是固定七域；`id`/`title`/`short`/`icon`/`question`/`description`/`note` 及可选 `deliverables`/`promptPoints`/`applicable` 有长度与枚举约束；全量替换但会以 `DOMAIN_IN_USE` 拒绝删除已有功能包引用的域；旧七域 id 可复用，旧项目自动保留原七域）、`plan_domain`（`domain` 必须是已定义域，更新 `note`/`applicable`）、`upsert_feature`（`feature.domain` 必须是已定义域，不支持未定义域）、`feature_review`、`feature_start`、`feature_submit`、`feature_park`、`feature_restore`。旧 Studio 流程：`scaffold`、`plan_slices`、`checkpoint`、`note`。所有 op 都复用既有 `fields_json`，不新增顶层参数。 |
 
 主工具**没有**批准工作单、过门、归档、验收/退回、选择 G5 结论或代选美术方案的动作；它也不能带 `confirmChecks`。`status` 会返回 `teamRoster`、`teamRules`、当前字段、检查、工作单/报告/规划、已归档 G6 批次、`requirements`、`readiness` 与派生的 `cycle` 循环视图；可选 `path`，未指定时从会话工作目录向上查找，或在只有一个已登记项目时回退到该项目。
 
@@ -320,7 +321,7 @@ src/
     development-cycle.ts   循环版本号、五个节拍、最近事件与循环文案的纯派生
     art.ts                需求关联美术资产、方案选择/视觉验收、输出路径与状态约束
     blueprint.ts          游戏方向蓝图与推荐规则
-    journey.ts            功能包生产域、设计评审/试玩验收状态机、8 步路线与生产文档生成
+    journey.ts            动态项目专属生产域（set_domains/plan_domain/旧七域兼容）、功能包设计评审/试玩验收状态机、8 步路线与生产文档生成
     team-charters.ts      九层架构模型、角色边界推断、角色章程/团队索引/分层指南生成
     drafts.ts             新手方向与示例草案
     docs.ts               由状态生成 docs/* 与 work-orders/* 的内容
@@ -330,7 +331,7 @@ src/
     plugin.ts             Cordis Host 插件入口；inject 包含 userQuestions；
                           注册 owner-only route、game_workflow、game_owner_decision、game_reference_search、game_art
     route.ts              owner-only HTTP 适配器，含只读 resolveSessionProject 与用户动作
-    tool.ts               Lead 的 game_workflow 主工具（10 个 action；保持 10 个顶层参数）
+    tool.ts               Lead 的 game_workflow 主工具（9 个 action；保持 10 个顶层参数；set_domains 等走 studio 的 fields_json）
     art-tool.ts           Lead 的 game_art（6 个 action；只包装美术状态/制作记录与方案请求）
     art-connectors.ts     只读探测 DSH mcpManager 的 Meshy / Blender MCP 状态，不安装/连接/启动
     owner.ts              game_owner_decision：userQuestions 对话选择卡与用户授权写回
@@ -350,7 +351,7 @@ lib/                       构建产物（不要直接编辑）
 templates/                 新建项目时复制的文档模板
 ```
 
-- `src/client/components/progress.ts`：右侧“游戏进度”页与会话头部“进度”按钮。右侧页解析当前会话项目，**每 3.5 秒轮询**本地状态，有手动刷新；首次每个会话用 `sessionStorage` 自动打开一次，收起后不会每 3.5 秒重开。Studio/新版功能包项目优先显示 `production-board.ts` 的 8 步路线、七条生产线、功能包设计/试玩验收与下一步；经典项目保留里程碑 n/7、阶段草案、路线图、循环版本、需求/工作单、Studio 切片、美术工坊、开发小队、最近交付/风险与底部高级入口。所有用户动作都由本人点选，AI 不能代点。
+- `src/client/components/progress.ts`：右侧“游戏进度”页与会话头部“进度”按钮。右侧页解析当前会话项目，**每 3.5 秒轮询**本地状态，有手动刷新；首次每个会话用 `sessionStorage` 自动打开一次，收起后不会每 3.5 秒重开。Studio/新版功能包项目优先显示 `production-board.ts` 的 8 步路线、本项目专属生产域（`domainAnalysis` 拆分依据与各域 `icon`，数量按玩法分析）、功能包设计/试玩验收与下一步；经典项目保留里程碑 n/7、阶段草案、路线图、循环版本、需求/工作单、Studio 切片、美术工坊、开发小队、最近交付/风险与底部高级入口。所有用户动作都由本人点选，AI 不能代点。
 - `src/client/components/cycle-bar.ts`、`studio-board.ts`、`art-board.ts`、`review-controls.ts`：分别渲染循环版本与事件、Studio 切片看板、美术资产/方案/预览、用户本人的接受/退回控件；它们调用 owner-only API，不做 AI 代办，也不提供手改生成文档的入口。
 - `src/client/components/live-team.ts`：右侧「开发小队」卡与轮询 hook；只读展示真实 DSH 实例、同名角色匹配的职责、实时状态与任务。
 - `src/host/live-team.ts`：从 DSH `subagents` / `agents` / `agentTeams` 读取当前会话的真实实例与任务；读取失败、无记录、诊断分支都显式标记，不把登记角色当成运行实例。
@@ -411,7 +412,7 @@ pnpm check
 
 - `pnpm typecheck`：`tsc --noEmit`，覆盖 `src/**/*.ts` 与 `test/**/*.ts`。
 - `pnpm build`：重建 `lib/index.js` 与 `lib/client.js`。
-- `pnpm test`：`tsx --test test/*.test.ts`；`test/` 覆盖工作流、主工具、owner decision、参考检索、会话项目解析（`resolveSessionProject`）、需求池（`test/requirements.test.ts`：新增/局部更新/owner-only 路由、AI 不可完成、自动状态流转、回炉重置、旧状态兼容、生成文档）、实际子智能体读取（`test/live-team.test.ts`）、循环版本与美术（`test/cycle-art.test.ts`：逐条/整单验收与返工、旧接受被阻止、美术需求关联与真实文件、方案选择、owner-only 预览、只读 Meshy/Blender 探测及 `game_art` 工具边界）与 Studio 端到端流程（`test/studio.test.ts`：G2看图选风格/真实脚手架/切片计划、用户逐片验收与返工、独立提交与干净树、真实测试/类型检查/构建复核、G3→G4→G5、旧项目不迁移）。**测试数量与结果以实际文件和本次全量运行输出为准，不在文档写死数量。**
+- `pnpm test`：`tsx --test test/*.test.ts`；`test/` 覆盖工作流、主工具、owner decision、参考检索、会话项目解析（`resolveSessionProject`）、需求池（`test/requirements.test.ts`：新增/局部更新/owner-only 路由、AI 不可完成、自动状态流转、回炉重置、旧状态兼容、生成文档）、实际子智能体读取（`test/live-team.test.ts`）、循环版本与美术（`test/cycle-art.test.ts`：逐条/整单验收与返工、旧接受被阻止、美术需求关联与真实文件、方案选择、owner-only 预览、只读 Meshy/Blender 探测及 `game_art` 工具边界）、动态生产域与功能包流程（`test/journey.test.ts`：新项目默认无预设域、按玩法 `set_domains` 定义专属域并记录 `domainAnalysis`、`plan_domain` 取舍、功能包设计批准/试玩验收、旧七域定义仅用于旧项目兼容、`set_domains` 等复用 `studio` 且工具保持 10 个顶层参数）与 Studio 端到端流程（`test/studio.test.ts`：G2看图选风格/真实脚手架/切片计划、用户逐片验收与返工、独立提交与干净树、真实测试/类型检查/构建复核、G3→G4→G5、旧项目不迁移）。**测试数量与结果以实际文件和本次全量运行输出为准，不在文档写死数量。**
 - `pnpm check`：依次类型检查、构建、测试；提交前以实际运行结果为准。
 
 TypeScript 配置事实：`strict: false`、`strictNullChecks: true`、`noImplicitAny: false`。共享 `contract`、领域服务与 helpers 的类型设计较完整，React `h` 交界处作了放宽；**不要把它描述成“全 strict”**。
@@ -430,7 +431,7 @@ TypeScript 配置事实：`strict: false`、`strictNullChecks: true`、`noImplic
 - **旧项目不会自动升级为 Studio。** 打开的 classic 项目继续旧阶段、旧工作单与旧提示词；新规则中的经典条款仍适用。只有新建项目默认 Studio。Studio 的 G3/G4 不能通过完整档案手改工作单，仍须走切片批准/验收/返工流程。
 - **参考图片/视频需要网络，且只来自 Steam 官方商店。** 目前没有其他参考来源，不下载图片/视频，也不做图片的本地持久化缓存；只有 Host 内存中的商店 API 短时缓存。聊天图片是 Markdown 外链，视频是商店/预告片链接，聊天不内嵌播放器。参考仅用于风格说明，不是设计规范或可照搬素材。
 - **对话拍板依赖 DSH 的 `userQuestions` 服务。** 不可用时 Lead 必须先如实说明功能异常，不能假装已获同意；只有用户明确愿意时，才可把右侧底部“高级：完整档案与手动编辑 → 打开完整档案（可选）”作为降级路径。完整档案页里的手动操作只在用户自己打开时作为后备有效；主流程不主动引导去那里。
-- 当前版本为 `1.3.1`，是本地单用户插件；未做多用户/远程协作。
+- 当前版本为 `1.4.0`，是本地单用户插件；未做多用户/远程协作。
 - **尚未做真实多浏览器或移动端回归**；界面是中文优先的 DSH Web 界面，不应据此宣称所有浏览器、平板或手机均可正常使用。`zh` 与 `en` 目前都使用同一份中文词典（中文优先，不是完整英文界面）。
 - Agent Teams 任务板与团队工具依赖根会话的 Team 模式；环境未开启或不可用时，Lead 必须明说并请用户开启，不能自动建立团队。插件持久化角色编制与规划/报告，并只读展示 DSH 实际子智能体、Agent 状态与团队任务；不负责调度或并发控制，实际并发仍由 DSH/Agent Teams 管理。
 - 批准工作单、确认通过、G5 拍板、归档、Studio 选风格/切片验收与阶段退回，可由用户点击右侧对应按钮，或由 Lead 发起 `game_owner_decision` 的真实选择卡完成；逐项需求、整单/批次与美术方案/成品验收由用户在右侧的 owner-only 控件点击完成（Studio 切片也可走对话选择卡）。主工具和 `game_art` 没有这些动作；owner decision 只有拿到用户实际选择后才执行。经典 G3/G4/G7 整单接受由用户点击触发插件一并过关，G6 整单接受只归档该批、`finish`/`pass_gate`/右侧确认才归档并进入 G7，Studio 切片接受与阶段门分开。插件不会替用户点击，也不会自动开下一单。

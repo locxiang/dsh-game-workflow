@@ -1,4 +1,4 @@
-/** Beginner game production board: 8-step journey hero, 7 parallel domains and user-owned feature packet decisions. */
+/** Beginner game production board: 8-step journey hero, project-specific domains and user-owned feature decisions. */
 
 import { React, h, useState } from '../runtime'
 import { request } from '../api'
@@ -37,14 +37,11 @@ const STATUS_ORDER: Record<FeatureStatus, number> = {
 
 const PRIO_ORDER: Record<string, number> = { P0: 0, P1: 1, P2: 2 }
 
-const DOMAIN_ICON: Record<string, string> = {
-  world: 'flag',
-  core: 'target',
-  inventory: 'folder',
-  characters: 'users',
-  narrative: 'book',
-  experience: 'image',
-  tech: 'refresh',
+/** Stable accent tone for an AI-proposed custom domain id (built-in legacy ids keep their own palette). */
+function domainTone(id: string): number {
+  let hash = 0
+  for (let index = 0; index < id.length; index += 1) hash = ((hash * 31) + id.charCodeAt(index)) >>> 0
+  return hash % 7
 }
 
 const NOTE_LABEL: Record<NoteAction, string> = {
@@ -208,6 +205,9 @@ export function ProductionBoard({
 
   const features: FeaturePacket[] = production.features || []
   const domains: ProductionDomainView[] = production.domains || []
+  // Up to seven domains share one row; larger sets use two balanced rows.
+  // Narrow screens override this with an auto-fit grid.
+  const domainColumns = Math.min(7, domains.length <= 7 ? domains.length : Math.ceil(domains.length / 2))
   const summary: ProductionSummary = production.summary || deriveSummary(features)
   const nextAction: ProductionNextAction | undefined = production.nextAction
   const requirements: RequirementItem[] = project.requirements || []
@@ -463,7 +463,7 @@ export function ProductionBoard({
       h('span', { className: `gwp-feat-status is-${feature.status}` },
         h(Icon, { name: STATUS_ICON[feature.status] || 'flag', size: 10 }),
         t(`prod.status.${feature.status}`)),
-      h('span', { className: `gwp-feat-domain is-d-${feature.domain}` },
+      h('span', { className: `gwp-feat-domain is-d-${feature.domain} is-tone-${domainTone(feature.domain)}` },
         h('i', { 'aria-hidden': 'true' }), domainShort(feature.domain)),
       feature.reworkCount > 0
         ? h('span', { className: 'gwp-feat-rework', title: feature.lastFeedback || '' }, tf(t, 'prod.reworkCount', { count: String(feature.reworkCount) }))
@@ -593,8 +593,18 @@ export function ProductionBoard({
     domains.length > 0
       ? h('div', { className: 'gwp-prod-section gwp-prod-domsec' },
         h('div', { className: 'gwp-prod-sechead' },
-          h('h4', { className: 'gwp-prod-sectitle' }, h(Icon, { name: 'list', size: 12 }), t('prod.domainsTitle'))),
-        h('div', { className: 'gwp-prod-domains', role: 'tablist', 'aria-label': t('prod.domainsAria') },
+          h('div', { className: 'gwp-prod-seclabel' },
+            h('h4', { className: 'gwp-prod-sectitle' }, h(Icon, { name: 'list', size: 12 }), t('prod.domainsTitle')),
+            h('span', { className: 'gwp-prod-seccount' }, tf(t, 'prod.domainsCount', { count: String(domains.length) })))),
+        production.domainAnalysis
+          ? h('p', { className: 'gwp-prod-basis', title: production.domainAnalysis },
+            h('strong', null, t('prod.domainBasis')), ' ', production.domainAnalysis)
+          : null,
+        h('div', {
+          className: 'gwp-prod-domains', role: 'tablist',
+          'aria-label': tf(t, 'prod.domainsAria', { count: String(domains.length) }),
+          style: { '--gwp-domain-cols': String(domainColumns) },
+        },
           domains.map((domain) => {
             const domainPending = pending.filter((feature) => feature.domain === domain.id).length
             const domainPct = domain.total > 0 ? Math.round((domain.accepted / domain.total) * 100) : 0
@@ -606,7 +616,7 @@ export function ProductionBoard({
               id: `gwp-prod-tab-${domain.id}`,
               'aria-selected': isSelected,
               'aria-controls': 'gwp-prod-domainpanel',
-              className: `gwp-domain is-d-${domain.id}${isSelected ? ' is-selected' : ''}${domain.plan && !domain.plan.applicable ? ' is-na' : ''}`,
+              className: `gwp-domain is-d-${domain.id} is-tone-${domainTone(domain.id)}${isSelected ? ' is-selected' : ''}${domain.plan && !domain.plan.applicable ? ' is-na' : ''}`,
               title: `${domain.title} · ${domain.question}`,
               'aria-label': tf(t, 'prod.domainAria', {
                 title: domain.title, total: String(domain.total), accepted: String(domain.accepted), active: String(domain.active),
@@ -614,7 +624,7 @@ export function ProductionBoard({
               onClick: () => selectDomain(domain.id),
             },
             h('span', { className: 'gwp-domain-top' },
-              h('span', { className: 'gwp-domain-ico' }, h(Icon, { name: DOMAIN_ICON[domain.id] || 'flag', size: 14 })),
+              h('span', { className: 'gwp-domain-ico' }, h(Icon, { name: domain.icon || 'flag', size: 14 })),
               h('span', { className: 'gwp-domain-name' }, domain.short || domain.title),
               domainPending > 0 ? h('span', { className: 'gwp-domain-dot', title: tf(t, 'prod.domainPendingCount', { count: String(domainPending) }) }, String(domainPending)) : null),
             h('span', { className: 'gwp-domain-meta' },
@@ -625,9 +635,9 @@ export function ProductionBoard({
             h('span', { className: 'gwp-domain-prog', 'aria-hidden': 'true' }, h('span', { style: { width: `${domainPct}%` } })))
           })),
         selected
-          ? h('div', { className: `gwp-domain-panel is-d-${selected.id}`, id: 'gwp-prod-domainpanel', role: 'tabpanel', 'aria-labelledby': `gwp-prod-tab-${selected.id}` },
+          ? h('div', { className: `gwp-domain-panel is-d-${selected.id} is-tone-${domainTone(selected.id)}`, id: 'gwp-prod-domainpanel', role: 'tabpanel', 'aria-labelledby': `gwp-prod-tab-${selected.id}` },
             h('div', { className: 'gwp-domain-phead' },
-              h('span', { className: 'gwp-domain-pico' }, h(Icon, { name: DOMAIN_ICON[selected.id] || 'flag', size: 16 })),
+              h('span', { className: 'gwp-domain-pico' }, h(Icon, { name: selected.icon || 'flag', size: 16 })),
               h('div', { className: 'gwp-domain-ptitlewrap' },
                 h('strong', { className: 'gwp-domain-ptitle' }, selected.title),
                 h('span', { className: `gwp-domain-app${selected.plan && !selected.plan.applicable ? ' is-na' : ''}` },
@@ -806,14 +816,22 @@ export const PRODUCTION_CSS = `/* ---- Production hero: journey ring + 8-step co
 .gwp-prod-pendingid { flex: none; font-size: 9.5px; font-weight: 800; letter-spacing: .01em; color: var(--dsw-alias-label-secondary); }
 .gwp-prod-pendingtitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---- 7 domain tiles + selected domain panel ---- */
+/* ---- Project-specific domain tiles + selected domain panel ---- */
 .gwp-prod-section { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .gwp-prod-sechead { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px 8px; min-width: 0; }
 .gwp-prod-seclabel { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .gwp-prod-sectitle { display: inline-flex; align-items: center; gap: 5px; margin: 0; color: var(--dsw-alias-label-primary); font-size: 11.5px; font-weight: 760; letter-spacing: .01em; }
 .gwp-prod-sectitle .gw-icon { color: var(--gwp-violet); }
 .gwp-prod-seccount { padding: 1px 6px; border-radius: 99px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font-size: 9px; font-weight: 680; white-space: nowrap; }
-.gwp-prod-domains { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.gwp-prod-basis {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  margin: 0; padding: 6px 9px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--gwp-violet) 20%, var(--dsw-alias-border-l1));
+  background: color-mix(in srgb, var(--gwp-violet) 6%, var(--dsw-alias-bg-layer-1));
+  color: var(--dsw-alias-label-secondary); font-size: 10px; line-height: 1.55; overflow-wrap: anywhere;
+}
+.gwp-prod-basis strong { color: var(--dsw-alias-label-primary); font-weight: 720; }
+/* One row for 1–7 analyzed domains, two balanced rows for 8–10; narrow panels switch to auto-fit. */
+.gwp-prod-domains { display: grid; grid-template-columns: repeat(var(--gwp-domain-cols, 1), minmax(0, 1fr)); gap: 6px; }
 .gwp-domain {
   --dc: var(--gwp-violet);
   position: relative; display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 8px 8px 7px;
@@ -827,6 +845,14 @@ export const PRODUCTION_CSS = `/* ---- Production hero: journey ring + 8-step co
 .gwp-domain.is-selected { border-color: color-mix(in srgb, var(--dc) 72%, var(--dsw-alias-border-l1)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--dc) 42%, transparent), 0 8px 18px -14px color-mix(in srgb, var(--dc) 72%, transparent); background: linear-gradient(155deg, color-mix(in srgb, var(--dc) 24%, var(--dsw-alias-bg-layer-1)), color-mix(in srgb, var(--dc) 8%, var(--dsw-alias-bg-layer-1)) 72%); }
 .gwp-domain.is-na { opacity: .72; }
 .gwp-domain.is-na.is-selected { opacity: .9; }
+/* Custom domain ids get a stable palette by hash; legacy ids below override with their original colors. */
+.gwp-domain.is-tone-0, .gwp-feat-domain.is-tone-0, .gwp-domain-panel.is-tone-0 { --dc: #2fb88a; }
+.gwp-domain.is-tone-1, .gwp-feat-domain.is-tone-1, .gwp-domain-panel.is-tone-1 { --dc: #e69a32; }
+.gwp-domain.is-tone-2, .gwp-feat-domain.is-tone-2, .gwp-domain-panel.is-tone-2 { --dc: #e88258; }
+.gwp-domain.is-tone-3, .gwp-feat-domain.is-tone-3, .gwp-domain-panel.is-tone-3 { --dc: #6c8df5; }
+.gwp-domain.is-tone-4, .gwp-feat-domain.is-tone-4, .gwp-domain-panel.is-tone-4 { --dc: #b07cf0; }
+.gwp-domain.is-tone-5, .gwp-feat-domain.is-tone-5, .gwp-domain-panel.is-tone-5 { --dc: #e56aa6; }
+.gwp-domain.is-tone-6, .gwp-feat-domain.is-tone-6, .gwp-domain-panel.is-tone-6 { --dc: #22b6c9; }
 .gwp-domain.is-d-world, .gwp-feat-domain.is-d-world, .gwp-domain-panel.is-d-world { --dc: #2fb88a; }
 .gwp-domain.is-d-core, .gwp-feat-domain.is-d-core, .gwp-domain-panel.is-d-core { --dc: #e69a32; }
 .gwp-domain.is-d-inventory, .gwp-feat-domain.is-d-inventory, .gwp-domain-panel.is-d-inventory { --dc: #e88258; }
@@ -1043,7 +1069,7 @@ export const PRODUCTION_CSS = `/* ---- Production hero: journey ring + 8-step co
   .gwp-jstep::before { top: 11px; left: calc(-50% + 14px); right: calc(50% + 14px); }
   .gwp-prod-head { padding: 10px; }
   .gwp-prod-hint { max-width: 160px; }
-  .gwp-prod-domains { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .gwp-prod-domains { grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); gap: 5px; }
   .gwp-domain { padding: 7px 7px 6px; gap: 4px; }
   .gwp-domain-ico { width: 22px; height: 22px; border-radius: 7px; }
   .gwp-domain-name { font-size: 10.5px; }
@@ -1056,14 +1082,13 @@ export const PRODUCTION_CSS = `/* ---- Production hero: journey ring + 8-step co
   .gwp-rail-hint { display: none; }
 }
 @media (max-width: 360px) {
-  .gwp-prod-domains { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .gwp-prod-domains { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 4px; }
   .gwp-jstep-label { font-size: 7.5px; }
   .gwp-prod-scorerow { align-items: flex-start; }
   .gwp-prod-hint { max-width: none; text-align: left; }
   .gwp-prod-jump { width: 100%; justify-content: center; }
 }
 @media (min-width: 520px) {
-  .gwp-prod-domains { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .gwp-domain { padding: 8px 7px 7px; }
   .gwp-domain-ico { width: 23px; height: 23px; }
   .gwp-domain-active { font-size: 8px; }

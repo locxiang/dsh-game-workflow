@@ -40,7 +40,7 @@ import {
   studioStageSpecs, studioStagePrompt, styleFrameImagePath, validateStyleFrames, type StudioInputError,
 } from './studio'
 import {
-  PRODUCTION_DOMAINS, applyProductionAgentOp, applyProductionOwnerDecision, buildProductionView,
+  applyProductionAgentOp, applyProductionOwnerDecision, buildProductionView,
   defaultProductionState, normalizeProductionState, productionDocuments,
 } from './journey'
 import {
@@ -912,20 +912,20 @@ export function createWorkflowService(options: WorkflowServiceOptions = {}) {
   function teamCharterDocuments(state: WorkflowState): Record<string, string> {
     const roles = state.team?.roster ?? []
     const production = state.production
-    const domains = production
-      ? PRODUCTION_DOMAINS.filter((meta) => {
-        const plan = production.domains[meta.id]
-        return Boolean(plan?.note) || production.features.some((feature) => feature.domain === meta.id)
-      }).map((meta) => {
-        const plan = production.domains[meta.id]
+    const productionView = production ? buildProductionView(state) : null
+    const domains = productionView
+      ? productionView.domains.filter((domain) => {
+        return Boolean(domain.plan.note) || domain.total > 0
+      }).map((domain) => {
+        const plan = domain.plan
         const suffix = plan?.applicable === false
           ? `首版不做：${plan.note || '未说明'}`
           : plan?.note || '按功能包边界'
-        return `${meta.title}（${suffix}）`
+        return `${domain.title}（${suffix}）`
       })
       : []
     const features = (production?.features ?? []).map((feature) => (
-      `${feature.id} ${feature.title}（${feature.domain}，${feature.status}）`
+      `${feature.id} ${feature.title}（${productionView?.domains.find((domain) => domain.id === feature.domain)?.title || feature.domain}，${feature.status}）`
     ))
     const stackChoice = state.studio?.stack || recommendStudioStack(state.blueprint).stack
     const context = {

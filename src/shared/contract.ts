@@ -261,8 +261,11 @@ export interface StudioView extends StudioState {
   git: GitSnapshot
 }
 
-/** Production domains are the craft areas a small game team works in parallel. */
-export type ProductionDomainId = 'world' | 'core' | 'inventory' | 'characters' | 'narrative' | 'experience' | 'tech'
+/**
+ * A project-specific production domain chosen by analyzing this game, not an
+ * entry from a global template. Stable lower-case slugs; see journey.ts.
+ */
+export type ProductionDomainId = string
 
 /**
  * One player-facing feature packet. A packet is the smallest unit that has its
@@ -322,6 +325,16 @@ export interface FeaturePacket {
 }
 
 export interface ProductionDomainPlan {
+  /** Display metadata for this game's own domain (copied from legacy metadata during migration). */
+  title: string
+  short: string
+  /** One of the supported icon names; the UI falls back to a generic flag. */
+  icon: string
+  /** The key design question this domain must answer. */
+  question: string
+  description: string
+  deliverables: string[]
+  promptPoints: string[]
   note: string
   applicable: boolean
   updatedAt: string | null
@@ -332,6 +345,8 @@ export interface ProductionState {
   vision: string
   pillars: string[]
   nonGoals: string[]
+  /** Why this game needs exactly these domains (and not the omitted ones). */
+  domainAnalysis: string
   domains: Record<ProductionDomainId, ProductionDomainPlan>
   features: FeaturePacket[]
   nextFeatureSeq: number
@@ -358,6 +373,7 @@ export interface ProductionDomainView {
   id: ProductionDomainId
   title: string
   short: string
+  icon: string
   question: string
   description: string
   deliverables: string[]
@@ -392,6 +408,7 @@ export interface ProductionView {
   vision: string
   pillars: string[]
   nonGoals: string[]
+  domainAnalysis: string
   domains: ProductionDomainView[]
   features: FeaturePacket[]
   journey: JourneyStepView[]

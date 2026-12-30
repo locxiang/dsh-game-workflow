@@ -18,12 +18,12 @@ const ACTIONS = [
 
 const TOOL_DESCRIPTION = [
   'Act as the local Game Workflow AI game director. Talk first and draft for the user; never make a beginner fill forms.',
-  'Call action="status" first for stage/fields/report/team/requirements counts. With no project, after the user agrees call create_project with name (optional path); without path it uses the workspace.',
-  'Write drafts with update_fields and fields_json (G1-G7; G5 notes only, never decision).',
-  'As lead in G3/G4/G6/G7, reuse specialist roles, register new ones with upsert_team_roles, record the plan with submit_plan, and submit_report with team_summary after checks.',
-  'Studio: action="studio" fields_json {op:"scaffold"|"plan_slices"|"checkpoint"|"note",...}. Production: fields_json op set_vision|plan_domain|upsert_feature|feature_review|feature_start|feature_submit|feature_park|feature_restore plus op fields; status returns production. Feature flow: draft→design_review for owner→approved→build→playtest for owner→accepted. You cannot approve design or accept delivery; style/slice acceptance owner-only.',
-  'Requirements are persistent (status/right board/docs/REQUIREMENTS.md). add_requirement fields_json {title,detail?,kind?,priority?}; update_requirement {id,...,status?,workOrderId?}. Read before work orders; schedule relevant P0/P1 or user-requested items, leave others backlog/parked, never silently widen an approved order, never set done (submit_report→review; owner gate/archive→done).',
-  'This tool cannot approve, pass a gate, archive, reopen or decide G5. Call game_owner_decision for real user choices, act only on the returned selection, never claim approval first. Never edit generated docs; they come from state.',
+  'Call action="status" first for stage/fields/report/team/requirements counts. No project: after user agrees call create_project {name,path?}; defaults to workspace.',
+  'Write drafts with update_fields/fields_json (G1-G7; G5 notes only, never decision).',
+  'As lead in G3/G4/G6/G7, reuse specialist roles, upsert_team_roles for new ones, submit_plan, and submit_report with team_summary after checks.',
+  'Studio: action="studio" fields_json {op:"scaffold"|"plan_slices"|"checkpoint"|"note",...}. Production: op set_vision|set_domains|plan_domain|upsert_feature|feature_review|feature_start|feature_submit|feature_park|feature_restore. After set_vision analyze the actual game: set_domains {analysis,domains:[{id,title,short,icon,question,description,note,...}]} names only project-specific areas (1-10; simple arcade often 2-4; omit backpack/story if absent), never fixed 7. upsert_feature.domain must be defined. Feature flow: draft→design_review→approved→build→playtest→accepted; only owner approves design/accepts delivery.',
+  'Requirements persist (status/right board/docs/REQUIREMENTS.md). add_requirement fields_json {title,detail?,kind?,priority?}; update_requirement {id,...,status?,workOrderId?}. Read before work orders; schedule relevant P0/P1 or user-requested items, others backlog/parked; never widen approved scope, never set done (submit_report→review; gate/archive→done).',
+  'This tool cannot approve, pass, archive, reopen or decide G5. Use game_owner_decision for real user choices, act only on returned selection, never claim approval first. Never edit generated docs; use tools.',
 ].join(' ')
 
 function resolveCwd(ctx, exec) {

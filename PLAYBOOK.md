@@ -15,7 +15,7 @@
 ### 你的八个步骤（右侧“游戏进度”同步显示）
 
 1. **想清楚游戏：** 用普通的话说“玩家扮演谁、做什么、为什么想再玩一局”。导演帮你写成游戏愿景和五条可检验的设计支柱，你拍板。
-2. **画出游戏设计蓝图：** 把玩法、操作、界面、画面、声音、内容、技术七件事逐一过一遍；每件事写“是什么、为什么、第一版做到哪、明确不做什么”。导演用推荐选项和不必回答的问题帮你推进。
+2. **画出游戏设计蓝图：** 先聊清玩法与想要的体验，再一起分析**这款游戏**真正需要哪些生产域（不是固定七件套）；每个域写清要回答的关键设计问题、本作取舍与边界、明确不做什么。俄罗斯方块/打飞机通常 2–4 个域就够，生存/RPG 才可能需要世界、背包、角色、剧情。导演用推荐选项和不必回答的问题帮你推进。
 3. **做风险原型：** 只验证最不确定的那一两条假设，用小而真的东西回答“这个游戏到底好不好玩/做不做得出来”，不是先堆系统。
 4. **做出可玩的垂直切片：** 从开始到结束一小段完整体验，能操作、有反馈、有结果、能重开；一个功能包也可以先成为这一片。
 5. **锁定玩法并排好生产：** 你亲手试玩后确定保留的核心，导演按“玩家价值 + 生产域 + 依赖关系”把剩余功能拆成功能包，排出先做什么。
@@ -37,9 +37,16 @@
 
 全部计划中的功能包都由你验收后，AI 会请你先完整试玩，再用真实选择卡确认是否作为发布候选；选“先不发布”不会改完成状态，选“确认发布”后项目才收尾。发布确认不跳过交付证据：没有以开工基线为起点的真实新提交、干净源码工作区和通过的 test/typecheck/build，AI 无法把功能包交到你面前。
 
-### 七条并行生产线 + 九层工程边界
+### 项目专属生产域（按需 1–10 个）+ 九层工程边界
 
-七条生产线是**看问题的角度**，不是七份大文档，也不是七个人必须同时写代码：玩法、操作、界面反馈、画面、声音、内容、技术。每个功能包会标注它影响哪些线，像“切一个竖片”一样同时看完整体验，但同一文件、同一模块任何时刻只有一个写者。
+生产域不是固定的“七条生产线”，而是导演根据**这款游戏实际要玩的体验**分析出的设计导航，数量按需（1–10 个；简单街机通常 2–4 个，复杂游戏可更多），不强迫固定数字。它不是几份大文档，不是每个域必须配一个人，也不必按域逐个过门；不相关的系统不立项，不为凑数建空域。新 Studio 项目默认 `production.domains = {}`：先写愿景，再定义域，再把功能包归到已定义域，右侧看板会动态显示拆分依据 `domainAnalysis` 与各域 `icon`。
+
+**怎么定义与使用域（操作规范，给 Lead）：**
+
+- **顺序：** 无愿景 → 先用 `{"op":"set_vision","vision":"...","pillars":["1–3 条"],"nonGoals":["..."]}` 写清玩家做什么、为什么好玩；有愿景无域 → 分析玩法后用 `game_workflow action="studio"` 的 `fields_json` 传 `{"op":"set_domains","analysis":"为什么按这款游戏拆成这些域、哪些常见系统本作不需要","domains":[...]}`；有域无功能包 → 按已定域写第一批可独立试玩的功能包。`set_domains` 不能早于 `set_vision`。
+- **每个域的字段：** `id`（小写字母开头，只含小写字母/数字/连字符，最长 32）、`title`（≤60 字）、`short`（≤16 字）、`icon`、`question`（这个域必须回答的关键设计问题，必填≤300 字）、`description`（≤1200 字）、`note`（本作该域的取舍/边界，≤2000 字）；可选 `deliverables`（≤6 项）、`promptPoints`（≤8 项）、`applicable`（true/false，明确不做时 `false` 且必须在 `note` 写原因）。`icon` 只能从 `flag`/`target`/`folder`/`users`/`book`/`image`/`refresh`/`gamepad`/`sparkles`/`play`/`clock`/`list`/`message`/`edit`/`file` 中选。`analysis` 必填、≤2000 字。
+- **定义后：** 用 `{"op":"plan_domain","domain":"动态域id","note":"用户取舍","applicable":true|false}` 更新任一已定义域；`upsert_feature` 的 `feature.domain` 必须是本项目已定义域，不支持未定义域。`set_domains` 是全量替换，旧七域 id 可复用；旧项目 state 自动保留原有七域、不丢数据；但不得删除已有功能包引用的域（会报 `DOMAIN_IN_USE`），要改归属先把功能包转到保留的域。不要再写“七条生产线”“七个域都过一遍”“plan_domain 七个枚举”这类固定文案，不要一次丢长问卷；用户不需要懂这些词。
+- **正例：** 打飞机这类街机，可只拆「核心规则」（碰撞、生命、胜负）、「输入操作」（移动与射击手感）、「敌机波次与难度」、「得分进度与视听反馈」4 个域，构建/发布放在技术交付说明里而不必单列域，并明确不设背包、剧情；俄罗斯方块更简单，可只拆「核心规则」（下落、消行、计分）、「输入与手感」、「视听反馈」3 个域。生存/RPG 若确有探索、物资取舍、角色成长、任务事件，才把世界、背包、角色、剧情等列为本作需要的域。**反例：** 把“世界/玩法/背包/角色/剧情/表现/技术”七个域照单全收，给打飞机硬加背包和剧情，或为凑数定义“用不上”的域。
 
 工程上把代码分成带单向依赖的九层：契约（contract）、规则（domain）、应用（application）、平台适配（platform）、界面（ui）、内容数据（content）、美术资产（assets）、测试（tests）、构建（build）。界面只依赖应用，规则不反向调界面；数值和关卡放内容层，渲染/输入放适配层。详细依赖矩阵和所有权会生成到项目 `docs/ARCHITECTURE_LAYERS.md`。
 
@@ -62,7 +69,7 @@
 - **一键过关。** `Readiness.confirmable` 表示“只差过关检查未确认”；用户在对话里的 `pass_gate` 或 `playtest_decision` 选择卡上确认时，插件一次记录检查并过门。`confirmChecks` 只由 owner decision/用户动作设置，主 `game_workflow` 工具没有这个动作。高级完整档案里仍可逐项手动修改检查；进入下一阶段后检查不继承。
 - **团队执行方式。** G3/G4/G6/G7 由 Lead 规划、审查、整合和最终检查；把实现按互不重叠的写入范围分波交给**可复用的常驻子智能体**。相关任务沿用同一角色和上下文；若尚未登记编制先建立最小可用角色，之后只有新专长才通过 `upsert_team_roles` 新增/更新。角色可以只有几个也可以有几十个，不依赖并发数量；实际并发受环境上限约束，同一文件同一时间只让一个角色写。
 - **Team 模式。** Agent Teams 任务板/团队模式工具**只在根会话开启 Team 模式时提供**。工具不可用时，Lead 必须停来说明，请用户开启 Agent Teams（Team）模式或确认当前环境做不到；不得假装团队已经建立或已经并行。右侧团队提示和提示词会提醒这一点。
-- **权限边界。** 主 `game_workflow` 工具共有 10 个 action：`status`、`create_project`、`update_fields`（当前 G1–G7，允许 AI 代写，但 G5 `decision` 被禁止）、`upsert_team_roles`（G3/G4/G6/G7）、`submit_plan`（批准后）、`submit_report`、`add_requirement`、`update_requirement`（这两个需求动作与 `update_fields` 一样，用 `fields_json` 传 JSON 字符串；`update_requirement` 的键是 `id`/`workOrderId` 等 camelCase）、`studio`（G2 蓝图/风格/切片与 Studio 实现 checkpoint/note）。主工具没有批准/过门/归档/退回/G5 拍板动作，也没有接受或退回工作单/需求/美术、选美术方案的动作；AI 永远不能用 `update_requirement` 把需求设为 `done`。对话里能把阶段拍板写进流程的是 `game_owner_decision`（用户本人点右侧按钮是同等入口），它必须通过 DSH 的 `userQuestions` 显示真实选择卡，且只有用户明确选批准项才执行。跳过、取消、自定义答复、选否定项都不算同意。`userQuestions` 不可用时先如实说明功能异常；只有用户明确愿意，才可把右侧底部高级完整档案当降级路径，不主动叫用户去别的页面。不要用改文件绕过。
+- **权限边界。** 主 `game_workflow` 工具保持 10 个顶层参数、9 个 action：`status`、`create_project`、`update_fields`（当前 G1–G7，允许 AI 代写，但 G5 `decision` 被禁止）、`upsert_team_roles`（G3/G4/G6/G7）、`submit_plan`（批准后）、`submit_report`、`add_requirement`、`update_requirement`（这两个需求动作与 `update_fields` 一样，用 `fields_json` 传 JSON 字符串；`update_requirement` 的键是 `id`/`workOrderId` 等 camelCase）、`studio`（新功能包流程用 `fields_json` 的 `set_vision`/`set_domains`/`plan_domain`/`upsert_feature`/`feature_*` 等 op；旧 Studio 流程用 G2 蓝图/风格/切片与 Studio 实现 checkpoint/note）。**`set_domains` 不是新 action 或新顶层参数**，没有扩大 wire schema。主工具没有批准/过门/归档/退回/G5 拍板动作，也没有接受或退回工作单/需求/美术、选美术方案的动作；AI 永远不能用 `update_requirement` 把需求设为 `done`。对话里能把阶段拍板写进流程的是 `game_owner_decision`（用户本人点右侧按钮是同等入口），它必须通过 DSH 的 `userQuestions` 显示真实选择卡，且只有用户明确选批准项才执行。跳过、取消、自定义答复、选否定项都不算同意。`userQuestions` 不可用时先如实说明功能异常；只有用户明确愿意，才可把右侧底部高级完整档案当降级路径，不主动叫用户去别的页面。不要用改文件绕过。
 - **同类游戏参考。** `game_reference_search` 只读，按用户的感觉/玩法关键词查询 Steam 公共商店元数据，返回封面、截图、预告片链接、商店链接和 Markdown 卡；需要网络。Lead 只展示 1–3 个、每个一张图，问“哪个感觉更像”；失败就如实说、绝不编造。只把检索短语发给 Steam 商店接口，不发送项目文件；图片/视频是官方外链，仅供风格参照，不照搬；聊天不内嵌播放器。
 - **状态与文档。** 状态在项目 `.dsh-game-workflow/state.json`，项目列表在 `$DSH_HOME/game-workflow/projects.json`（`GAME_WORKFLOW_DATA_DIR` 可覆盖数据目录）。右侧进度通过只读 `resolveSessionProject` 按当前会话工作区解析项目（先 cwd 自身/上级，再注册表中直接创建在 cwd 下的最近项目，否则返回空，不猜也不改项目）。G0 自动 `git init`，失败时留在 G0 并提示。`docs/STATUS.md`、`PRODUCT_BRIEF.md`、`SLICE_SPEC.md`、`REVIEW_G5.md`、`RELEASE_CHECKLIST.md`、`TEAM.md`、`REQUIREMENTS.md`、`WORK_ORDER.md`、`docs/work-orders/*` 由插件生成，不要手改；有美术资产或用户选择时还会生成 `ART_PIPELINE.md`。Lead 通过工具改状态，用户通过 owner decision 选择卡或由本人点击右侧进度卡上的按钮拍板、验收或选美术（用户自己打开的高级完整档案页仍有效）。`docs/ARCHITECTURE.md`、`ART_BIBLE.md`（人工风格参考，不等于美术工坊记录）、`BACKLOG.md`、`DECISIONS.md` 是可在范围内更新的普通参考文档。Studio 另外生成 `STUDIO_PLAN.md`、`SLICES.md`、`ARCHITECTURE.md`、`STYLE.md`、`TESTING.md`，由 Studio 状态自动维护。
 - **循环版本与逐项验收。** `status.cycle` 提供由插件派生的循环版本号、五个节拍和最近 24 条事件（完整事件保存在 `state.json.journal`，最多 80 条）；版本随归档和回炉增加，不代表“再几步就发布”。`submit_report` 后由用户本人在右侧接受/退回单条需求、整单、Studio 或美术；退回至少写 6 个字，写出问题与再验条件。单条退回不丢弃已接受的其他需求；只要同一工单还有退回项，整单不能靠旧报告通过，团队必须修好并重新 `submit_report`。整单接受后做什么由插件决定：经典 G3/G4/G7 整单接受由用户这次点击一并过关并推进；G6 整单接受只归档本批并留在 G6，全部批完后确认通过 G6（`finish`/`pass_gate`/右侧确认按钮）才确认过关、一并归档当前批并进入 G7（`finish` 只用于 G6）；Studio 逐片生成下一张待批准工单，G3 门与 G4 最后一片仍需用户确认；AI 和 `game_art` 都没有接受/退回/选方案的 action。
