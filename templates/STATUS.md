@@ -2,7 +2,7 @@
 
 > 本模板是插件新建项目时的初始材料。项目创建后，`docs/STATUS.md` 由插件根据流程状态生成并重写；**不要手改当前文件**。
 > 默认在“游戏开发模式”对话里由 AI 导演（Lead）推进，全程留在会话页：它用 `game_workflow update_fields` 代写当前阶段 G1–G7 草案（G5 只整理轮次/notes，不写 `decision`），用 `teamRoster`/`upsert_team_roles`、`submit_plan`、`submit_report`（必填 `team_summary`）更新团队、规划和报告；Studio 用 `status.studio` 与 G2/G3/G4 切片规则，美术用独立 `game_art` 读状态并登记资产/方案。批准工作单、阶段通过、G6 归档、G5 拍板、Studio 选风格/切片验收可由用户点击右侧进度卡或由 Lead 发起 `game_owner_decision` 的真实对话选择卡完成；逐条需求/整单接受退回、美术选择/验收只由用户本人点击右侧 owner-only 控件完成。右侧“游戏进度”页每 3.5 秒自动显示状态，字段摘要只读，AI 不能代点。完整档案页只在右侧底部高级入口里作为后备。
-> 新版默认：Studio 新项目用功能包生产流程，先读 `status.production` 与 `nextStep`，按 8 步路线推进。功能包设计状态、待确认设计、待试玩、试玩验收、返工轮次与原因保存在 `production`，并生成 `docs/GAME_PLAN.md`、`docs/design/F-xxx.md`；团队按 `docs/TEAM_PROMPTS.md`、`docs/ARCHITECTURE_LAYERS.md` 与 `docs/team-prompts/<角色名>.md` 分层单写者协作。旧 G1–G7 说明只供 classic 或高级兼容。
+> 新版默认：Studio 新项目用功能包生产流程，先读 `status.production` 与 `nextStep`，按 8 步路线推进。新项目开局先完成 `studio.discovery` 五问（参考游戏、2D/2.5D/3D、美术风格、平台、技术偏好），再由用户从 `proposal` 中 `choose_stack`，之后才 `scaffold`、写愿景/生产域/功能包；未选栈或未 scaffold 不能开工。Godot/Cocos 等当前不能自动 scaffold 的引擎只能如实说明边界，不伪装成候选项。功能包设计状态、待确认设计、待试玩、试玩验收、返工轮次与原因保存在 `production`，并生成 `docs/GAME_PLAN.md`、`docs/design/F-xxx.md`；团队按 `docs/TEAM_PROMPTS.md`、`docs/ARCHITECTURE_LAYERS.md` 与 `docs/team-prompts/<角色名>.md` 分层单写者协作。旧 G1–G7 说明只供 classic 或高级兼容。
 > 目标 ≤1 页；Lead 每轮先 `game_workflow status` 并读这份文件。`status` 还会返回 `cycle`（循环版本/节拍/最近 24 条事件）、需求池 `requirements`、`requirementCounts`、`studio`（Studio 项目）和 `teamRoster`；右侧「需求工单」和生成的 `docs/REQUIREMENTS.md` 列出全部需求与执行工单。开发是需求进池 → 拆单 → 实现 → 试玩 → 回炉/过门的长期循环，不是几步直达可玩版。新需求先入池，不擅自扩大已批准工作单；AI 不能把需求设为 `done`。
 
 ## 现在在哪

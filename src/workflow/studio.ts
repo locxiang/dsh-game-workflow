@@ -13,7 +13,9 @@
 
 import type {
   BlueprintSelection, FieldSpec, FieldValue, ProjectView, StageCheck, StageSpec, StudioRecommendation,
-  StudioSlice, StudioStackChoice, StudioStackId, StudioState, StudioStyleChoice, WorkflowState,
+  StudioDimensionPreference, StudioDiscovery, StudioPlatformPreference, StudioSlice, StudioStackCandidate,
+  StudioStackChoice, StudioStackId, StudioStackProposal, StudioState, StudioStyleChoice,
+  StudioTechPreference, WorkflowState,
 } from '../shared/contract'
 import { G6_BATCH_OPTIONS, STAGE_BY_ID, STAGE_IDS, STAGES } from './spec'
 
@@ -30,6 +32,42 @@ export interface StudioStackDefinition {
 }
 
 export const STUDIO_STACKS: StudioStackDefinition[] = [
+  {
+    id: 'vanilla',
+    label: '纯网页 TypeScript + Vite（不引游戏引擎）',
+    strongestFor: '界面/文字/回合/经营等轻量 2D 网页游戏；想少引框架、先快速验证玩法，团队熟悉 Web。',
+    tradeoff: '没有现成的场景、精灵、物理、音频系统，动画和输入要自己写或按需加小库；不适合把复杂动作或 3D 当卖点的项目。',
+    runtime: 'Vite + TypeScript + DOM/CSS 或按需 Canvas2D；平台层承载界面与输入，游戏规则保持纯 TypeScript。',
+    deps: {},
+    devDeps: {},
+    architecture: [
+      '`src/core/`：纯 TypeScript 状态、规则、数值计算；禁止 import DOM 或界面代码。',
+      '`src/content/`：关卡、文案、物品、事件等数据表；只放数据与校验。',
+      '`src/app/`：一局游戏的用例编排与命令/查询接口；依赖 core 与端口。',
+      '`src/platform/`：浏览器 DOM/Canvas、输入、存储与音频适配。',
+      '`src/ui/`：可复用界面与视觉组件；不直接改核心状态，通过命令/选择器交互。',
+      '`tests/`：`modules/` 放纯逻辑测试，`scenes/` 放每个切片可独立打开的交互测试页。',
+    ].join('\n'),
+    modules: ['core', 'content', 'app', 'platform', 'ui'],
+  },
+  {
+    id: 'vue3',
+    label: 'Vue 3 + Vite + TypeScript',
+    strongestFor: '界面、信息面板、经营/卡牌/文字/解谜等 2D 素材驱动游戏；希望快速做精致 HUD、菜单和状态反馈。',
+    tradeoff: 'Vue 不是游戏引擎：高频 Canvas/WebGL 精灵渲染、物理、音频与相机要另选组件或自己实现，不适合复杂实时动作或 3D。',
+    runtime: 'Vue 3 负责声明式界面与 HUD；游戏状态和规则在纯 TypeScript 领域层，平台适配层按需挂 Canvas/WebGL 组件，规则不 import Vue。',
+    deps: { vue: '^3.5.0' },
+    devDeps: { '@vitejs/plugin-vue': '^6.0.0', 'vue-tsc': '^3.0.0' },
+    architecture: [
+      '`src/core/`：纯 TypeScript 状态、规则、数值计算；禁止 import Vue 或 DOM。',
+      '`src/content/`：关卡、文案、物品、事件等数据表；只放数据与校验。',
+      '`src/app/`：游戏流程与用例编排；依赖 core 与端口，不依赖 Vue 组件实现。',
+      '`src/platform/`：浏览器、输入、存储、音频及按需的 Canvas/WebGL 适配器。',
+      '`src/ui/`：Vue 组件与样式，只读选择器/派发命令，不直接改核心状态。',
+      '`tests/`：`modules/` 放纯逻辑测试，`scenes/` 放每个切片可独立打开的交互测试页。',
+    ].join('\n'),
+    modules: ['core', 'content', 'app', 'platform', 'ui'],
+  },
   {
     id: 'phaser',
     label: 'Phaser 3 + Vite + TypeScript',
@@ -112,9 +150,160 @@ export function recommendStudioStack(blueprint: BlueprintSelection | null): Stud
   }
 }
 
+const DISCOVERY_TEXT_KEYS = ['referenceGames', 'visualStyle', 'techPreferenceNote'] as const
+const DISCOVERY_REQUIRED_KEYS = [
+  'referenceGames', 'dimension', 'visualStyle', 'platform', 'techPreference',
+] as const
+type DiscoveryRequiredKey = typeof DISCOVERY_REQUIRED_KEYS[number]
+
+export const DISCOVERY_QUESTION: Record<DiscoveryRequiredKey, string> = {
+  referenceGames: '你想做的游戏最像哪些作品？喜欢它们哪一点？（如果没有具体参考，可以说“你来推荐”）',
+  dimension: '你脑海里的画面是 2D、2.5D 还是 3D？还没想好也可以说“听你建议”。',
+  visualStyle: '你希望它看起来是什么风格？（例如像素、手绘、低多边形、写实、国风、特定配色；没有偏好可让你推荐）',
+  platform: '第一版主要在哪里玩？手机触屏、电脑/网页键鼠，还是多端都要？',
+  techPreference: '技术工具上你有偏好吗？（例如 Godot、Cocos Creator、纯网页 TypeScript、Vue 3，或“没偏好，听你建议”）',
+}
+
+export function startStudioDiscovery(now: string): StudioDiscovery {
+  return {
+    startedAt: now,
+    referenceGames: null,
+    dimension: null,
+    visualStyle: null,
+    platform: null,
+    techPreference: null,
+    techPreferenceNote: '',
+    completedAt: null,
+    proposal: null,
+  }
+}
+
+const DIMENSIONS: StudioDimensionPreference[] = ['2d', '2.5d', '3d', 'unsure']
+const PLATFORMS: StudioPlatformPreference[] = ['mobile', 'desktop', 'web', 'multi', 'unsure']
+const TECH_PREFERENCES: StudioTechPreference[] = [
+  'no-preference', 'vanilla', 'vue3', 'phaser', 'pixi', 'three', 'godot', 'cocos', 'other',
+]
+
+/**
+ * Merge one or more user answers into the discovery record. The director asks
+ * one question at a time in conversation and records only what the user
+ * actually said; uncertainty is a valid answer and never silently becomes a
+ * default engine.
+ */
+export function patchStudioDiscovery(
+  current: StudioDiscovery, patch: Record<string, unknown>, now: string,
+): StudioDiscovery {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    throw new StudioInputError('answers 必须是对象，例如 {"dimension":"2d"}')
+  }
+  const next: StudioDiscovery = { ...current }
+  const allowed = new Set<string>([...DISCOVERY_REQUIRED_KEYS, 'techPreferenceNote'])
+  for (const key of Object.keys(patch)) {
+    if (!allowed.has(key)) {
+      throw new StudioInputError(`未知的开局问题“${key}”；可用：${[...allowed].join('、')}`)
+    }
+  }
+  for (const key of DISCOVERY_TEXT_KEYS) {
+    if (patch[key] === undefined) continue
+    const value = text(patch[key], key, key === 'techPreferenceNote' ? 360 : 600, false)
+    ;(next as any)[key] = value || null
+  }
+  if (next.techPreferenceNote === null) next.techPreferenceNote = ''
+  if (patch.dimension !== undefined) {
+    if (patch.dimension !== null && !DIMENSIONS.includes(patch.dimension as StudioDimensionPreference)) {
+      throw new StudioInputError(`dimension 只能是 ${DIMENSIONS.join(' / ')}`)
+    }
+    next.dimension = patch.dimension as StudioDimensionPreference | null
+  }
+  if (patch.platform !== undefined) {
+    if (patch.platform !== null && !PLATFORMS.includes(patch.platform as StudioPlatformPreference)) {
+      throw new StudioInputError(`platform 只能是 ${PLATFORMS.join(' / ')}`)
+    }
+    next.platform = patch.platform as StudioPlatformPreference | null
+  }
+  if (patch.techPreference !== undefined) {
+    if (patch.techPreference !== null && !TECH_PREFERENCES.includes(patch.techPreference as StudioTechPreference)) {
+      throw new StudioInputError(`techPreference 只能是 ${TECH_PREFERENCES.join(' / ')}`)
+    }
+    next.techPreference = patch.techPreference as StudioTechPreference | null
+  }
+  if (next.techPreference === 'other' && !next.techPreferenceNote.trim()) {
+    throw new StudioInputError('techPreference 为 other 时，请在 techPreferenceNote 写清用户偏好的工具或约束')
+  }
+  const missing = DISCOVERY_REQUIRED_KEYS.filter((key) => {
+    if (key === 'referenceGames' || key === 'visualStyle') return !text(next[key], key, 600, false)
+    return !next[key]
+  })
+  next.completedAt = missing.length === 0 ? (current.completedAt || now) : null
+  // Once answers change, an earlier technology proposal is stale and must be
+  // generated again from the updated answers. The caller also clears any
+  // previously chosen stack before this proposal is replaced.
+  if (Object.keys(patch).length > 0) {
+    next.proposal = null
+  }
+  return next
+}
+
+export function missingDiscoveryAnswers(discovery: StudioDiscovery | null | undefined): DiscoveryRequiredKey[] {
+  if (!discovery) return [...DISCOVERY_REQUIRED_KEYS]
+  return DISCOVERY_REQUIRED_KEYS.filter((key) => {
+    if (key === 'referenceGames' || key === 'visualStyle') return !text(discovery[key], key, 600, false)
+    return !discovery[key]
+  })
+}
+
+export function nextDiscoveryQuestion(discovery: StudioDiscovery | null | undefined): {
+  key: DiscoveryRequiredKey
+  question: string
+} | null {
+  const key = missingDiscoveryAnswers(discovery)[0]
+  return key ? { key, question: DISCOVERY_QUESTION[key] } : null
+}
+
+/** Validate and materialize the director's 2–3 candidate technology proposal. */
+export function buildStudioStackProposal(
+  discovery: StudioDiscovery, input: any, now: string,
+): StudioStackProposal {
+  if (missingDiscoveryAnswers(discovery).length > 0) {
+    throw new StudioInputError('先把开局访谈问完整，再推荐技术；还缺：'
+      + missingDiscoveryAnswers(discovery).map((key) => DISCOVERY_QUESTION[key]).join(' / '))
+  }
+  let raw = input?.candidates
+  if (typeof raw === 'string') {
+    try { raw = JSON.parse(raw) } catch { throw new StudioInputError('candidates 必须是数组，例如 [{"stack":"vanilla","reason":"...","components":["..."]}]') }
+  }
+  if (!Array.isArray(raw)) throw new StudioInputError('candidates 必须是 1–3 个技术候选的数组')
+  if (raw.length < 1 || raw.length > 3) throw new StudioInputError('技术候选请给 1–3 个；通常给 2–3 个有真实取舍的方案')
+  const seen = new Set<string>()
+  const candidates: StudioStackCandidate[] = raw.map((item: any, index: number) => {
+    const prefix = `第 ${index + 1} 个技术候选：`
+    if (!item || typeof item !== 'object') throw new StudioInputError(`${prefix}必须是对象 {stack, reason, tradeoff?, components?}`)
+    const stackId = String(item.stack ?? item.id ?? '').trim()
+    const definition = studioStack(stackId)
+    if (!definition) {
+      throw new StudioInputError(`${prefix}不支持 ${stackId || '空'}。当前插件可真实搭建并复核的技术栈：${STUDIO_STACKS.map((stack) => stack.id).join(' / ')}；若用户的偏好不在其中，必须如实说明插件边界，不能把未支持的引擎写成可自动落地的选项`)
+    }
+    if (seen.has(stackId)) throw new StudioInputError(`${prefix}技术栈重复：${stackId}`)
+    seen.add(stackId)
+    const reason = text(item.reason ?? item.why, `${prefix}reason`, 360)
+    const tradeoff = text(item.tradeoff, `${prefix}tradeoff`, 260, false) || definition.tradeoff
+    const componentInput = Array.isArray(item.components) ? item.components : text(item.components, `${prefix}components`, 300, false).split(/[、,，;；\n]/)
+    const components = componentInput.map((value: unknown) => text(value, `${prefix}components`, 90, false)).filter(Boolean).slice(0, 5)
+    return { id: definition.id, label: definition.label, reason, tradeoff, components, recommended: false }
+  })
+  const recommendedId = String(input?.recommended ?? input?.stack ?? '').trim()
+  if (!recommendedId || !seen.has(recommendedId)) {
+    throw new StudioInputError('recommended 必须是候选列表中的一个技术栈 id')
+  }
+  const rationale = text(input?.rationale ?? input?.summary, 'rationale', 600, false)
+  for (const candidate of candidates) candidate.recommended = candidate.id === recommendedId
+  return { createdAt: now, recommended: recommendedId as StudioStackId, rationale, candidates }
+}
+
 export function defaultStudioState(): StudioState {
   return {
     mode: 'studio',
+    discovery: null,
     stack: null,
     scaffoldedAt: null,
     scaffoldCommit: null,
@@ -309,6 +498,9 @@ function json(value: unknown): string {
 function runtimeBootstrap(stack: StudioStackId, name: string): string {
   const title = JSON.stringify(name)
   const meta = `GAME_META.name`
+  if (stack === 'vanilla') {
+    return `import { GAME_META } from '../app/meta'\n\n/** Scaffold baseline only. Replace with the first approved slice's real DOM/Canvas scene. */\nexport function mountPrototype(root: HTMLElement): void {\n  root.innerHTML = '<main class="gw-baseline"><p class="gw-kicker">纯网页 TypeScript + Vite · 可运行基线</p><h1></h1><p class="gw-note">用 S-001 替换为真实玩法。先读 docs/ARCHITECTURE.md 的分层边界。</p></main>'\n  const heading = root.querySelector('h1')\n  if (heading) heading.textContent = GAME_META.name\n}\n`
+  }
   if (stack === 'phaser') {
     return `import Phaser from 'phaser'\nimport { GAME_META } from '../app/meta'\n\n/** Scaffold baseline only. Replace with the first approved slice's real scene. */\nexport function mountPrototype(root: HTMLElement): void {\n  root.innerHTML = '<div id="game-root"></div>'\n  new Phaser.Game({\n    type: Phaser.AUTO,\n    parent: 'game-root',\n    width: 960,\n    height: 540,\n    backgroundColor: '#17142a',\n    scene: {\n      create() {\n        const scene = this as Phaser.Scene\n        scene.add.text(48, 42, ${meta}, { color: '#ffffff', fontSize: '38px', fontStyle: 'bold' })\n        scene.add.text(48, 110, '可运行基线 · 用 S-001 替换为真实玩法', { color: '#b8c4ff', fontSize: '22px' })\n        scene.add.text(48, 170, 'F5 重载 · docs/ARCHITECTURE.md 约定模块边界', { color: '#8b93b8', fontSize: '18px' })\n      },\n    },\n  })\n}\n`
   }
@@ -332,10 +524,11 @@ export function starterFiles(name: string, stack: StudioStackId): Record<string,
   if (!definition) throw new StudioInputError(`未知技术栈：${String(stack)}。可选：${STUDIO_STACKS.map((item) => item.id).join(' / ')}`)
   const deps = stackDeps(stack)
   const slug = packageName(name)
+  const isVue = stack === 'vue3'
   return {
     'package.json': json({
       name: slug, private: true, version: '0.0.0', type: 'module',
-      scripts: { dev: 'vite --host', typecheck: 'tsc --noEmit', test: 'vitest run', build: 'vite build' },
+      scripts: { dev: 'vite --host', typecheck: isVue ? 'vue-tsc --noEmit' : 'tsc --noEmit', test: 'vitest run', build: 'vite build' },
       dependencies: deps.deps,
       devDependencies: { ...deps.devDeps, '@types/node': '^24.0.0', typescript: '^7.1.2', vite: '^8.4.6', vitest: '^5.1.2' },
     }),
@@ -346,14 +539,23 @@ export function starterFiles(name: string, stack: StudioStackId): Record<string,
         strict: true, noEmit: true, skipLibCheck: true, isolatedModules: true,
         esModuleInterop: true, resolveJsonModule: true, forceConsistentCasingInFileNames: true,
       },
-      include: ['src', 'tests', 'vite.config.ts'],
+      include: isVue ? ['src/**/*.ts', 'src/**/*.vue', 'tests', 'vite.config.ts'] : ['src', 'tests', 'vite.config.ts'],
     }),
-    'vite.config.ts': `import { defineConfig } from 'vitest/config'\n\nexport default defineConfig({\n  server: { host: true, port: 5173 },\n  build: { target: 'es2022' },\n  test: { include: ['tests/modules/**/*.test.ts'], environment: 'node' },\n})\n`,
+    'vite.config.ts': isVue
+      ? `import { defineConfig } from 'vitest/config'\nimport vue from '@vitejs/plugin-vue'\n\nexport default defineConfig({\n  plugins: [vue()],\n  server: { host: true, port: 5173 },\n  build: { target: 'es2022' },\n  test: { include: ['tests/modules/**/*.test.ts'], environment: 'node' },\n})\n`
+      : `import { defineConfig } from 'vitest/config'\n\nexport default defineConfig({\n  server: { host: true, port: 5173 },\n  build: { target: 'es2022' },\n  test: { include: ['tests/modules/**/*.test.ts'], environment: 'node' },\n})\n`,
     '.gitignore': 'node_modules/\ndist/\ncoverage/\n.vite/\n*.tsbuildinfo\n*.log\n.DS_Store\n',
-    'index.html': `<!doctype html>\n<html lang="zh-CN">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    <title>${name.replace(/[<>&"]/g, '')}</title>\n    <style>html,body{margin:0;min-height:100%;background:#17142a;color:#f4f2ff;font-family:system-ui,sans-serif}#app{min-height:100vh}</style>\n  </head>\n  <body>\n    <div id="app"></div>\n    <script type="module" src="/src/main.ts"></script>\n  </body>\n</html>\n`,
-    'src/main.ts': `import { GAME_META } from './app/meta'\nimport { mountPrototype } from './platform/bootstrap'\n\nconst root = document.querySelector<HTMLElement>('#app')\nif (!root) throw new Error('missing #app mount point')\ndocument.title = GAME_META.name\nvoid mountPrototype(root)\n`,
+    'index.html': `<!doctype html>\n<html lang="zh-CN">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    <title>${name.replace(/[<>&"]/g, '')}</title>\n    <style>html,body{margin:0;min-height:100%;background:#17142a;color:#f4f2ff;font-family:system-ui,sans-serif}#app{min-height:100vh}.gw-baseline{box-sizing:border-box;max-width:720px;margin:0 auto;padding:20vh 28px 40px}.gw-kicker{color:#a99cff;font-size:14px;letter-spacing:.06em}.gw-baseline h1{margin:14px 0 12px;font-size:42px;line-height:1.15}.gw-note{color:#b8c4ff;font-size:16px;line-height:1.7}</style>\n  </head>\n  <body>\n    <div id="app"></div>\n    <script type="module" src="/src/main.ts"></script>\n  </body>\n</html>\n`,
+    'src/main.ts': isVue
+      ? `import { createApp } from 'vue'\nimport App from './ui/App.vue'\nimport { GAME_META } from './app/meta'\n\ndocument.title = GAME_META.name\ncreateApp(App).mount('#app')\n`
+      : `import { GAME_META } from './app/meta'\nimport { mountPrototype } from './platform/bootstrap'\n\nconst root = document.querySelector<HTMLElement>('#app')\nif (!root) throw new Error('missing #app mount point')\ndocument.title = GAME_META.name\nvoid mountPrototype(root)\n`,
     'src/app/meta.ts': `/** Stable metadata only. Gameplay belongs in domain modules, not this file. */\nexport const GAME_META = ${json({ name, stage: 'scaffold' })} as const\n`,
-    'src/platform/bootstrap.ts': runtimeBootstrap(stack, name),
+    ...(isVue
+      ? {
+        'src/env.d.ts': `/// <reference types="vite/client" />\n\ndeclare module '*.vue' {\n  import type { DefineComponent } from 'vue'\n  const component: DefineComponent<Record<string, never>, Record<string, never>, any>\n  export default component\n}\n`,
+        'src/ui/App.vue': `<script setup lang="ts">\nimport { ref } from 'vue'\nimport { GAME_META } from '../app/meta'\n\nconst name = ref(GAME_META.name)\n</script>\n\n<template>\n  <main class="baseline">\n    <p class="kicker">Vue 3 + Vite + TypeScript · 可运行基线</p>\n    <h1>{{ name }}</h1>\n    <p class="note">用 S-001 替换为真实玩法。界面只读状态、派发命令；规则留在纯 TypeScript 领域层。</p>\n  </main>\n</template>\n\n<style scoped>\n.baseline { box-sizing: border-box; max-width: 720px; margin: 0 auto; padding: 20vh 28px 40px; }\n.kicker { color: #a99cff; font-size: 14px; letter-spacing: .06em; }\nh1 { margin: 14px 0 12px; font-size: 42px; line-height: 1.15; }\n.note { color: #b8c4ff; font-size: 16px; line-height: 1.7; }\n</style>\n`,
+      }
+      : { 'src/platform/bootstrap.ts': runtimeBootstrap(stack, name) }),
     'tests/modules/smoke.test.ts': `import { describe, expect, it } from 'vitest'\nimport { GAME_META } from '../../src/app/meta'\n\ndescribe('scaffold baseline', () => {\n  it('loads the game metadata and test runner', () => {\n    expect(GAME_META.name.length).toBeGreaterThan(0)\n    expect(GAME_META.stage).toBe('scaffold')\n  })\n})\n`,
     'tests/scenes/smoke.html': `<!doctype html>\n<html lang="zh-CN"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>${name.replace(/[<>&"]/g, '')} · 测试场景基线</title><style>body{margin:0;padding:40px;background:#17142a;color:#f4f2ff;font:16px/1.7 system-ui,sans-serif}a{color:#a99cff}</style></head><body><h1>${name.replace(/[<>&"]/g, '')} · 测试场景基线</h1><p>这个页面只证明 Vite 能独立承载测试场景。真正的玩法验收页由每个切片在 <code>tests/scenes/</code> 下单独创建，互不替代。</p><p><a href="/">回到正常入口</a></p></body></html>\n`,
     'README.md': `# ${name}\n\n由 Game Workflow 工作室模式在 G2 生成的 **${definition.label}** 可运行基线。当前只有占位启动页与测试底座，尚未实现已批准切片的玩法。\n\n## 命令\n\n- \`npm install\` 安装依赖\n- \`npm run dev\` 启动开发服务器（Vite 会打印真实地址）\n- \`npm test\` 运行自动逻辑测试\n- \`npm run typecheck\` 类型检查\n- \`npm run build\` 正式构建到 \`dist/\`\n\n## 测试场景\n\n开发服务器启动后，打开 \`/tests/scenes/<module>.html\` 可单独访问每个切片的交互验收页（例如 \`/tests/scenes/smoke.html\` 是脚手架基线）。切片的验收动作、测试命令和写入边界见 \`docs/SLICES.md\`、\`docs/TESTING.md\` 与当前工作单。\n\n架构与模块边界见 \`docs/ARCHITECTURE.md\`，风格基准见 \`docs/STYLE.md\`。\n`,

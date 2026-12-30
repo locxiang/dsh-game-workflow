@@ -34,8 +34,9 @@ import {
   reviewArt, updateArt,
 } from './art'
 import {
-  STUDIO_STACKS, activeSliceOf, allSlicesAccepted, defaultStudioState, isStudio, nextPlannedSlice,
-  recommendStudioStack,
+  STUDIO_STACKS, activeSliceOf, allSlicesAccepted, buildStudioStackProposal, defaultStudioState, isStudio,
+  missingDiscoveryAnswers, nextDiscoveryQuestion, nextPlannedSlice, patchStudioDiscovery,
+  recommendStudioStack, startStudioDiscovery,
   parseStyleFrameRow, planSlices, sliceWorkOrderFields, starterFiles, studioStageSpec,
   studioStageSpecs, studioStagePrompt, styleFrameImagePath, validateStyleFrames, type StudioInputError,
 } from './studio'
@@ -50,7 +51,7 @@ import type {
   ArchivedWorkOrder, ArtProviderView, BlueprintSelection, BootstrapPayload, CycleEvent, FeaturePacket, FieldSpec, FieldValue, ProjectResponse,
   ProjectSummary, ProjectView, PromptInfo, Readiness, RequirementItem, RequirementKind,
   RequirementPriority, RequirementStatus, SpecPayload, StageId, StageReport, StageSpec, StageState,
-  StageView, StudioSlice, TeamRole, WorkflowState,
+  StageView, StudioSlice, StudioStackId, TeamRole, WorkflowState,
 } from '../shared/contract'
 
 const SCHEMA_VERSION = 1
@@ -276,6 +277,7 @@ function blankStage(stageSpec: StageSpec, passedAt: string | null = null): Stage
 
 function createInitialState(
   name: string, now: string, g0: { passed: boolean; gitOk: boolean }, mode: ProjectMode = 'classic',
+  onboarding: 'discovery' | 'legacy' = 'discovery',
 ): WorkflowState {
   const specs = mode === 'studio' ? studioStageSpecs() : STAGES
   const stages = {} as Record<StageId, StageState>
@@ -303,7 +305,12 @@ function createInitialState(
     art: defaultArtState(),
     production: defaultProductionState(now),
     journal: [],
-    ...(mode === 'studio' ? { studio: defaultStudioState() } : {}),
+    ...(mode === 'studio' ? {
+      studio: {
+        ...defaultStudioState(),
+        discovery: onboarding === 'discovery' ? startStudioDiscovery(now) : null,
+      },
+    } : {}),
     updatedAt: now,
   }
 }
@@ -340,6 +347,7 @@ function assertStateShape(state: WorkflowState, dir: string): WorkflowState {
     const defaults = defaultStudioState()
     state.studio = {
       ...defaults, ...studio,
+      discovery: studio.discovery ?? null,
       slices: Array.isArray(studio.slices) ? studio.slices : [],
     }
   }
@@ -510,6 +518,16 @@ function computeBlocking(state: WorkflowState, stageId: StageId, projectDir?: st
   }
   if (isStudio(state) && isCurrent) {
     const studio = state.studio!
+    if (spec.id === 'G1' && studio.discovery) {
+      const unanswered = missingDiscoveryAnswers(studio.discovery)
+      if (unanswered.length > 0 || !studio.discovery.completedAt) {
+        reasons.push('开局访谈还没问完：先问清玩家想做的参考体验、2D/2.5D/3D、画面风格、平台和技术偏好，再推荐引擎')
+      } else if (!studio.discovery.proposal) {
+        reasons.push('导演还没有给出结合访谈的技术候选与取舍（studio propose_stack）')
+      } else if (!studio.stack) {
+        reasons.push('技术路线还没有由你确认（choose_stack）；AI 只能推荐，不能替你定')
+      }
+    }
     if (spec.id === 'G2') {
       if (!studio.stack) reasons.push('还没有选定技术栈并生成脚手架（studio scaffold）')
       else if (projectDir && !existsSync(path.join(projectDir, 'node_modules'))) reasons.push('脚手架依赖尚未安装（先在项目运行 npm install）')
@@ -647,6 +665,7 @@ function commitAll(projectDir: string, message: string): { ok: boolean; head: st
 }
 
 function recommendStackForView(state: WorkflowState) {
+  if (state.studio?.discovery) return null
   return recommendStudioStack(state.blueprint)
 }
 
@@ -829,6 +848,8 @@ export interface WorkflowServiceOptions {
   now?: () => Date
   /** New projects default to the classic flow unless the host opts into studio. */
   mode?: ProjectMode
+  /** Internal/test escape hatch for legacy Studio fixtures; real projects use discovery-first onboarding. */
+  onboarding?: 'discovery' | 'legacy'
   /** Optional synchronous host probe for real Meshy/Blender connection state. */
   artProviders?: () => ArtProviderView[]
 }
@@ -842,6 +863,7 @@ export function createWorkflowService(options: WorkflowServiceOptions = {}) {
   const resourceRoot = options.resourceRoot || RESOURCE_ROOT
   const clock = options.now || (() => new Date())
   const defaultMode: ProjectMode = options.mode === 'studio' ? 'studio' : 'classic'
+  const defaultOnboarding = options.onboarding === 'legacy' ? 'legacy' : 'discovery'
   const artProviders = options.artProviders || defaultArtProviders
   const viewOf = (state: WorkflowState, projectDir: string): ProjectView => buildProjectView(state, projectDir, artProviders())
   const registryPath = path.join(dataDir, 'projects.json')
@@ -927,10 +949,13 @@ export function createWorkflowService(options: WorkflowServiceOptions = {}) {
     const features = (production?.features ?? []).map((feature) => (
       `${feature.id} ${feature.title}（${productionView?.domains.find((domain) => domain.id === feature.domain)?.title || feature.domain}，${feature.status}）`
     ))
-    const stackChoice = state.studio?.stack || recommendStudioStack(state.blueprint).stack
+    const stackChoice = state.studio?.stack?.id
+      || (state.studio?.discovery
+        ? '未定（开局访谈完成前不预设引擎）'
+        : recommendStudioStack(state.blueprint).stack)
     const context = {
       projectName: state.project.name,
-      stack: typeof stackChoice === 'string' ? stackChoice : stackChoice.id,
+      stack: stackChoice,
       roles,
       domains,
       features,
@@ -1583,7 +1608,7 @@ export function createWorkflowService(options: WorkflowServiceOptions = {}) {
     await scaffoldProject(projectDir)
     const git = tryInitGit(projectDir, defaultMode === 'studio' ? 'G0: 初始化项目工作区' : undefined)
     const warnings = git.warning ? [git.warning] : []
-    const state = createInitialState(name, now, { passed: git.ok, gitOk: git.ok }, defaultMode)
+    const state = createInitialState(name, now, { passed: git.ok, gitOk: git.ok }, defaultMode, defaultOnboarding)
     if (isStudio(state) && git.head) state.studio!.gitBaseline = git.head
     if (!git.ok) {
       state.stages.G0.checks.rules = true
@@ -1610,7 +1635,7 @@ export function createWorkflowService(options: WorkflowServiceOptions = {}) {
     const git = tryInitGit(projectDir, defaultMode === 'studio' ? 'G0: 建立已有项目的工作区基线' : undefined)
     if (git.warning) warnings.push(git.warning)
     const name = cleanText(input?.name, '项目名称') || path.basename(projectDir)
-    const state = createInitialState(name, nowIso(clock), { passed: git.ok, gitOk: git.ok }, defaultMode)
+    const state = createInitialState(name, nowIso(clock), { passed: git.ok, gitOk: git.ok }, defaultMode, defaultOnboarding)
     if (isStudio(state) && git.head) state.studio!.gitBaseline = git.head
     if (!git.ok) {
       state.stages.G0.checks.rules = true
@@ -2451,17 +2476,77 @@ export function createWorkflowService(options: WorkflowServiceOptions = {}) {
     const studio = state.studio!
     const op = String(input?.op ?? '')
     const now = nowIso(clock)
+    if (op === 'discover') {
+      if (state.currentStage !== 'G1' || state.stages.G1.passedAt) {
+        throw new WorkflowError('STAGE_LOCKED', '开局访谈只在尚未通过的方向阶段 G1 内进行；方向和栈锁定后不再回问开局问题。')
+      }
+      if (input?.reset === true && studio.scaffoldedAt) {
+        throw new WorkflowError('STACK_LOCKED', '项目已经生成脚手架，不能重置开局；需要换引擎请先和用户讨论方向变更。')
+      }
+      let discovery = studio.discovery
+      if (!discovery || input?.reset === true) {
+        discovery = startStudioDiscovery(now)
+        studio.discovery = discovery
+        if (!studio.scaffoldedAt) studio.stack = null
+      }
+      const answers = input?.answers && typeof input.answers === 'object' && !Array.isArray(input.answers)
+        ? input.answers
+        : (typeof input?.key === 'string' ? { [input.key]: input?.value } : null)
+      if (answers) {
+        discovery = patchStudioDiscovery(discovery, answers, now)
+        studio.discovery = discovery
+        if (!studio.scaffoldedAt && state.currentStage === 'G1') studio.stack = null
+      }
+      state.updatedAt = now
+      state.project.updatedAt = now
+      await persist(projectDir, state, state.project.name)
+      const next = nextDiscoveryQuestion(discovery)
+      const missing = missingDiscoveryAnswers(discovery)
+      return {
+        project: viewOf(state, projectDir),
+        message: next
+          ? `已记录用户刚才的回答。下一个还要问清：${next.question} 一次只问一个问题，不要把整张问卷甩给用户；还没确定的技术路线保持未定。`
+          : '开局访谈信息已齐。先结合用户偏好与候选游戏参考（需要时用 game_reference_search 看真实画面），再用 studio op="propose_stack" 给出 2–3 个有真实取舍的技术候选并推荐其中一个；等用户本人确认前不要 scaffold，也不要替用户选。',
+      }
+    }
+    if (op === 'propose_stack') {
+      if (state.currentStage !== 'G1' || state.stages.G1.passedAt) {
+        throw new WorkflowError('STAGE_LOCKED', '技术候选只在尚未通过的方向阶段 G1 提出；用户确认并过门后不能悄悄换路线。')
+      }
+      if (studio.scaffoldedAt) throw new WorkflowError('STACK_LOCKED', '已经生成脚手架，不能再改技术候选。')
+      if (!studio.discovery) {
+        throw new WorkflowError('DISCOVERY_REQUIRED', '这个项目还没有开局访谈。先用 studio op="discover" 逐个记录用户关于参考体验、维度、风格、平台和技术偏好的回答。')
+      }
+      if (studio.stack) {
+        throw new WorkflowError('STACK_LOCKED', `用户已经从技术候选中选定了 ${studio.stack.id}。AI 不能重新给候选覆盖用户选择；如果用户本人想重新比较，先和他确认哪些开局偏好变了，再用 discover 记录变更（旧选择和旧候选会失效），重新请用户选。`)
+      }
+      const proposal = buildStudioStackProposal(studio.discovery, input, now)
+      studio.discovery = { ...studio.discovery, proposal }
+      studio.stack = null
+      state.updatedAt = now
+      state.project.updatedAt = now
+      await persist(projectDir, state, state.project.name)
+      const chosen = proposal.candidates.find((candidate) => candidate.id === proposal.recommended)
+      return {
+        project: viewOf(state, projectDir),
+        message: `技术候选已写入（${proposal.candidates.map((candidate) => candidate.label).join(' / ')}），你的建议是 ${chosen?.label}。现在请用 game_owner_decision action="choose_stack" 把候选、适用理由、代价和推荐交给用户本人选；AI 不能替用户选定，也不能先 scaffold。`,
+      }
+    }
     if (op === 'scaffold') {
       const newProductionScaffold = Boolean(state.production) && !studio.scaffoldedAt && !studio.slicesLockedAt
       if ((state.currentStage !== 'G2' || state.stages.G2.passedAt) && !newProductionScaffold) {
         throw new WorkflowError('STAGE_LOCKED', '脚手架只能在尚未过门的 G2（或新版功能包项目首次开工前）生成；进入切片后技术栈已锁定。')
       }
       const requested = typeof input?.stack === 'string' ? input.stack.trim() : ''
-      if (studio.stack && requested && requested !== studio.stack) {
-        throw new WorkflowError('STACK_LOCKED', `技术栈已经选定为 ${studio.stack}，不能更换；需要换引擎属于方向变化，请先和用户商量。`)
+      const chosenStackId = studio.stack?.id
+      if (studio.stack && requested && requested !== chosenStackId) {
+        throw new WorkflowError('STACK_LOCKED', `技术栈已经选定为 ${chosenStackId}，不能更换；需要换引擎属于方向变化，请先和用户商量。`)
       }
-      const stack = studio.stack || requested
+      const stack = chosenStackId || (studio.discovery ? '' : requested)
       if (!STUDIO_STACKS.some((item) => item.id === stack)) {
+        if (studio.discovery && !studio.stack) {
+          throw new WorkflowError('STACK_NOT_CHOSEN', '开局访谈和候选已经走完，但技术路线还没有由用户本人确认。请用 game_owner_decision action="choose_stack" 请用户选择，不能由 AI 或 scaffold 参数替用户定。')
+        }
         throw new WorkflowError('INVALID_STACK', `请选择技术栈：${STUDIO_STACKS.map((item) => item.id).join(' / ')}。`)
       }
       const files = starterFiles(state.project.name, stack as any)
@@ -2476,7 +2561,13 @@ export function createWorkflowService(options: WorkflowServiceOptions = {}) {
         await fs.writeFile(target, content, 'utf8')
         written.push(relative)
       }
-      studio.stack = stack
+      if (!studio.stack) {
+        studio.stack = {
+          id: stack as StudioStackId,
+          reason: studio.discovery ? '用户未先选择即尝试搭建，按流程已阻止时不会到这里' : '旧项目沿用原有流程：在 G2 由 AI 推荐并搭建的技术路线',
+          decidedAt: now,
+        }
+      }
       if (!studio.scaffoldedAt || written.length > 0) studio.scaffoldedAt = now
       const committed = commitAll(projectDir, `G2: 初始化 ${stack} 可运行脚手架`)
       if (!committed.ok) {
@@ -2539,7 +2630,41 @@ export function createWorkflowService(options: WorkflowServiceOptions = {}) {
       await persist(projectDir, state, state.project.name)
       return { project: viewOf(state, projectDir), message: '已记录本切片反馈；它会在回炉后的新一轮工作单中写明，不会自动扩大范围。' }
     }
-    throw new WorkflowError('UNKNOWN_STUDIO_OP', '未知 Studio 操作；可用 scaffold、plan_slices、checkpoint、note。')
+    throw new WorkflowError('UNKNOWN_STUDIO_OP', '未知 Studio 操作；可用 discover、propose_stack、scaffold、plan_slices、checkpoint、note。')
+  }
+
+  /** User-only choice from the director's proposed technology candidates. */
+  async function handleChooseStack(input: any): Promise<{ project: ProjectView; message: string }> {
+    const { projectDir, state } = await loadProject(input?.path)
+    if (!isStudio(state)) throw new WorkflowError('NOT_STUDIO', '当前项目不是 Studio 工作流。')
+    const studio = state.studio!
+    if (state.currentStage !== 'G1' || state.stages.G1.passedAt) {
+      throw new WorkflowError('STACK_LOCKED', '技术路线只在尚未通过的方向阶段 G1 内选择；方向已确认后不能悄悄更换引擎。')
+    }
+    if (studio.scaffoldedAt) throw new WorkflowError('STACK_LOCKED', '已经生成脚手架，不能再更换技术栈。')
+    if (!studio.discovery?.completedAt || !studio.discovery.proposal) {
+      throw new WorkflowError('STACK_PROPOSAL_REQUIRED', '导演还没有结合开局访谈给出技术候选，这一步不能先选栈。')
+    }
+    const stackId = typeof input?.stack === 'string' ? input.stack.trim() : ''
+    const candidate = studio.discovery.proposal.candidates.find((item) => item.id === stackId)
+    if (!candidate) {
+      throw new WorkflowError('INVALID_STACK_CHOICE', `请在导演给出的技术候选中选择：${studio.discovery.proposal.candidates.map((item) => item.id).join(' / ')}。`)
+    }
+    if (!STUDIO_STACKS.some((item) => item.id === candidate.id)) {
+      throw new WorkflowError('INVALID_STACK', '该技术候选当前不可落地，请重新让导演给出支持的候选。')
+    }
+    studio.stack = {
+      id: candidate.id,
+      reason: `用户从开局技术候选中选定：${candidate.reason}`,
+      decidedAt: nowIso(clock),
+    }
+    state.updatedAt = nowIso(clock)
+    state.project.updatedAt = state.updatedAt
+    await persist(projectDir, state, state.project.name)
+    return {
+      project: viewOf(state, projectDir),
+      message: `已由用户本人选定技术路线：${candidate.label}。之后由用户批准 G1；通过后这个栈会锁定，G2 再按它生成脚手架。`,
+    }
   }
 
   /**
@@ -2552,6 +2677,25 @@ export function createWorkflowService(options: WorkflowServiceOptions = {}) {
     const { projectDir, state } = await loadProject(input?.path)
     const now = nowIso(clock)
     const op = input?.op
+    const studio = state.studio
+    if (studio?.discovery) {
+      const missing = missingDiscoveryAnswers(studio.discovery)
+      const next = nextDiscoveryQuestion(studio.discovery)
+      // Every planning/design operation waits for the same opening sequence:
+      // interview -> informed candidates -> owner choice -> real scaffold.
+      if (missing.length > 0) {
+        throw new WorkflowError('DISCOVERY_REQUIRED', `开局先问清用户偏好，不要先定技术路线、写愿景/功能设计或写代码。下一问：${next?.question ?? '你还想做的游戏像什么？'}（还差 ${missing.length} 项）`)
+      }
+      if (!studio.stack) {
+        if (!studio.discovery.proposal) {
+          throw new WorkflowError('STACK_PROPOSAL_REQUIRED', '开局回答已齐。先用 studio op="propose_stack" 给出 2–3 个技术候选（适用理由、可复用组件、代价），再请用户选择；不要使用默认框架。')
+        }
+        throw new WorkflowError('STACK_NOT_CHOSEN', '技术候选还没有用户本人的选择。调用 game_owner_decision action="choose_stack" 请用户选；不能替用户决定，也不能先写框架代码。')
+      }
+      if (!studio.scaffoldedAt) {
+        throw new WorkflowError('STACK_NOT_SCAFFOLDED', '用户已选定技术路线，但还没有真实工程基线。先用 studio op="scaffold"（不传 stack）按该路线生成并验证可运行脚手架，再写愿景、生产域或功能代码。')
+      }
+    }
     let operationInput = input
     if (op === 'feature_start') {
       const git = gitSnapshot(projectDir)
@@ -2772,6 +2916,7 @@ export function createWorkflowService(options: WorkflowServiceOptions = {}) {
     resolveSessionProject: (input) => serial(() => handleResolveSessionProject(input)),
     getProjectForAgent: (input) => serial(() => handleGetForAgent(input)),
     chooseStyle: (input) => serial(() => handleChooseStyle(input)),
+    chooseStack: (input) => serial(() => handleChooseStack(input)),
     studioOp: (input) => serial(async () => {
       try { return await handleStudioOp(input) } catch (error) { throw asWorkflowError(error) }
     }),

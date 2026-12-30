@@ -10,6 +10,7 @@
 import path from 'node:path'
 import { WorkflowError } from '../workflow/errors'
 import { PRODUCTION_AGENT_OPS } from '../workflow/journey'
+import { nextDiscoveryQuestion } from '../workflow/studio'
 
 const ACTIONS = [
   'status', 'create_project', 'update_fields', 'upsert_team_roles', 'submit_plan', 'submit_report',
@@ -17,13 +18,13 @@ const ACTIONS = [
 ]
 
 const TOOL_DESCRIPTION = [
-  'Act as the local Game Workflow AI game director. Talk first and draft for the user; never make a beginner fill forms.',
-  'Call action="status" first for stage/fields/report/team/requirements counts. No project: after user agrees call create_project {name,path?}; defaults to workspace.',
-  'Write drafts with update_fields/fields_json (G1-G7; G5 notes only, never decision).',
-  'As lead in G3/G4/G6/G7, reuse specialist roles, upsert_team_roles for new ones, submit_plan, and submit_report with team_summary after checks.',
-  'Studio: action="studio" fields_json {op:"scaffold"|"plan_slices"|"checkpoint"|"note",...}. Production: op set_vision|set_domains|plan_domain|upsert_feature|feature_review|feature_start|feature_submit|feature_park|feature_restore. After set_vision analyze the actual game: set_domains {analysis,domains:[{id,title,short,icon,question,description,note,...}]} names only project-specific areas (1-10; simple arcade often 2-4; omit backpack/story if absent), never fixed 7. upsert_feature.domain must be defined. Feature flow: draft→design_review→approved→build→playtest→accepted; only owner approves design/accepts delivery.',
-  'Requirements persist (status/right board/docs/REQUIREMENTS.md). add_requirement fields_json {title,detail?,kind?,priority?}; update_requirement {id,...,status?,workOrderId?}. Read before work orders; schedule relevant P0/P1 or user-requested items, others backlog/parked; never widen approved scope, never set done (submit_report→review; gate/archive→done).',
-  'This tool cannot approve, pass, archive, reopen or decide G5. Use game_owner_decision for real user choices, act only on returned selection, never claim approval first. Never edit generated docs; use tools.',
+  'Game Workflow AI director: talk first, draft for the user; never force forms on beginners.',
+  'Call status first. No project: after user agrees call create_project {name,path?}; defaults to workspace.',
+  'Draft via update_fields/fields_json (G1-G7; G5 notes only, never decision).',
+  'Lead G3/G4/G6/G7: reuse specialist roles (upsert_team_roles for new), submit_plan, then submit_report with team_summary after checks.',
+  'Studio: action="studio" fields_json {op:"discover"|"propose_stack"|"scaffold"|"plan_slices"|"checkpoint"|"note",...}. Kickoff asks one at a time about similar games, 2D/2.5D/3D, style, platform and tech preference; record via discover. propose_stack 2–3 candidates with components/tradeoffs; user picks via choose_stack before scaffold; never preselect an engine. Production: op set_vision|set_domains|plan_domain|upsert_feature|feature_review|feature_start|feature_submit|feature_park|feature_restore. After set_vision analyze: set_domains {analysis,domains:[{id,title,short,icon,question,description,note}]} only game-specific areas (1-10; arcade 2-4; omit absent), never fixed 7. upsert_feature.domain required. Flow draft→design_review→approved→build→playtest→accepted; only owner approves/accepts delivery.',
+  'Requirements: status/board/docs/REQUIREMENTS.md. add_requirement fields_json {title,detail?,kind?,priority?}; update_requirement {id,...,status?,workOrderId?}. Before work orders, schedule relevant P0/P1/user asks; rest backlog/parked; never widen scope or set done (submit_report→review; gate/archive→done).',
+  'Cannot approve/pass/archive/reopen/decide G5; use game_owner_decision, act only on returned selection, never claim approval. Never edit generated docs; use tools.',
 ].join(' ')
 
 function resolveCwd(ctx, exec) {
@@ -115,6 +116,7 @@ function statusValue(view) {
     ],
     studio: studio ? {
       stack: studio.stack,
+      discovery: studio.discovery,
       scaffoldedAt: studio.scaffoldedAt,
       styleChoice: studio.styleChoice,
       slices: studio.slices,
@@ -122,7 +124,9 @@ function statusValue(view) {
       slicesLockedAt: studio.slicesLockedAt,
       git: studio.git,
     } : null,
-    nextStep: view.production?.nextAction?.text
+    nextStep: studio?.discovery && (!studio.discovery.completedAt || !studio.stack) && view.currentStage === 'G1'
+      ? studioNextStep(view, stage)
+      : view.production?.nextAction?.text
       ? `生产流程下一步：${view.production.nextAction.text}。先用 status 查看生产域与功能包状态；设计定稿和试玩验收只能由用户本人点击或选择，AI 只能写草案、提交评审/试玩或按用户反馈返工。`
       : studio && ['G1', 'G2', 'G3', 'G4'].includes(view.currentStage)
       ? studioNextStep(view, stage)
@@ -140,6 +144,19 @@ function statusValue(view) {
 
 function studioNextStep(view, stage) {
   if (view.currentStage === 'G1') {
+    const studio = view.studio
+    if (studio?.discovery) {
+      if (!studio.discovery.completedAt) {
+        const next = nextDiscoveryQuestion(studio.discovery)
+        return `开局访谈一次只问一个关键问题，不要先定引擎或贴整张问卷。下一问：${next?.question ?? '参考体验、2D/2.5D/3D、画面风格、平台、技术偏好'}。用户回答后用 action="studio" fields_json={"op":"discover","key":"...","value":"..."} 记录（多项就传 answers）；不确定也是有效回答。问齐前不 scaffold、不把某引擎叫默认。`
+      }
+      if (!studio.discovery.proposal) {
+        return '开局回答已齐。结合用户偏好（可用 game_reference_search 找相似游戏的真实画面），用 action="studio" fields_json={"op":"propose_stack","recommended":"...","rationale":"为什么适合这款游戏","candidates":[{"stack":"vanilla|vue3|phaser|pixi|three","reason":"...","tradeoff":"...","components":["可复用框架/组件"]}]} 写入 2–3 个候选；不要预设 Phaser。然后调用 game_owner_decision action="choose_stack" 请用户本人选；用户偏好未支持引擎时诚实说明插件边界。'
+      }
+      if (!studio.stack) {
+        return '技术候选已给出，但还没有用户本人确认。调用 game_owner_decision action="choose_stack" 把各候选的适用理由、可复用组件、取舍和证据交给用户选；绝不能因用户没回答就采用推荐项或 scaffold。'
+      }
+    }
     return 'Studio G1 只做核心循环玩法：用 update_fields 写核心规则草案，问到够实现一条完整循环即可；不要先写庞大系统。准备好后用 game_owner_decision 的 pass_gate 请用户试玩拍板。'
   }
   if (view.currentStage === 'G2') {
@@ -148,7 +165,7 @@ function studioNextStep(view, stage) {
       return 'G2 先让用户选风格：你生成 2–3 张风格统一的真实参考图并写到 G2.styleFrames，再调用 game_owner_decision 的 choose_style 请用户看图选；绝不能替用户决定。'
     }
     if (!studio.stack || !studio.scaffoldedAt) {
-      return '风格已选。用 action="studio" fields_json={"op":"scaffold","stack":"推荐id"} 生成脚手架并提交基线的 Git；再用真实 npm install、typecheck、test 验证最小可运行。'
+      return '风格已选。用 action="studio" fields_json={"op":"scaffold"} 按用户已确认的技术栈生成脚手架并提交基线的 Git；若这已是旧项目没有访谈，才传 stack。再用真实 npm install、typecheck、test 验证最小可运行。'
     }
     if (!studio.slices?.length) {
       return '脚手架好了。用 action="studio" fields_json={"op":"plan_slices","slices":[...]} 写 3–8 个小切片（每片有一个可玩/可测增量、模块边界与验收）；再用 pass_gate 请用户批准 G2，批准后自动启动 S-001。'
@@ -300,7 +317,7 @@ export function createGameWorkflowTool(ctx, service) {
           const created = await service.createProject({ path: target, name })
           return {
             ...statusValue(created.project),
-            message: `已创建游戏工作台「${created.project.name}」，位置：${created.project.path}。现在像 AI 游戏导演一样开始聊天；先问用户想要什么感觉，一次只问一个问题。`,
+            message: `已创建游戏工作台「${created.project.name}」，位置：${created.project.path}。现在像 AI 游戏导演一样先聊清开局：一次只问一个关键偏好（参考游戏/体验、2D/2.5D/3D、画面风格、平台、技术偏好），不要把技术路线定为某个默认引擎，也不要先写框架代码。用户回答后用 studio op="discover" 记录；问齐后再给 2–3 个技术候选，由用户本人选。`,
           }
         }
         if (action === 'update_fields') {
@@ -380,10 +397,7 @@ export function createGameWorkflowTool(ctx, service) {
               message: result.message,
             }
           }
-          const result = await service.studioOp({
-            path: view.path, op: payload.op, stack: payload.stack, slices: payload.slices,
-            message: payload.message, note: payload.note,
-          })
+          const result = await service.studioOp({ ...payload, path: view.path })
           return { ...statusSummary(result.project), studio: result.project.studio, head: result.head, message: result.message }
         }
         if (action === 'add_requirement') {

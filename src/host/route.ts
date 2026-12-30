@@ -110,6 +110,7 @@ function dispatcher(service: WorkflowService, liveTeam?: LiveTeamReader) {
         return service.chooseStyle({ path: body.path, index: body.index })
       case 'studioUser':
         if (body.op === 'chooseStyle') return service.chooseStyle({ path: body.path, index: body.index })
+        if (body.op === 'chooseStack') return service.chooseStack({ path: body.path, stack: body.stack })
         throw new WorkflowError('UNKNOWN_ACTION', `未知的 Studio 用户操作：${String(body.op)}`)
       case 'sliceDecision':
         return service.sliceDecision({ path: body.path, decision: body.decision, note: body.note })

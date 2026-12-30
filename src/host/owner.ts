@@ -11,11 +11,11 @@
 import { WorkflowError } from '../workflow/errors'
 import type { WorkflowService } from '../workflow/service'
 import { parseStyleFrameRow } from '../workflow/studio'
-import type { FeaturePacket, FieldView, ProjectView, StageView } from '../shared/contract'
+import type { FeaturePacket, FieldView, ProjectView, StageView, StudioStackCandidate } from '../shared/contract'
 
 const ACTIONS = [
   'approve_work_order', 'pass_gate', 'archive_work_order', 'playtest_decision', 'reopen_stage',
-  'choose_style', 'slice_decision', 'feature_design_review', 'feature_playtest_review',
+  'choose_stack', 'choose_style', 'slice_decision', 'feature_design_review', 'feature_playtest_review',
   'confirm_release',
 ] as const
 type DecisionAction = typeof ACTIONS[number]
@@ -46,7 +46,7 @@ const TOOL_DESCRIPTION = [
   'Ask the owner to make a workflow decision in the conversation. The plugin shows a real choice card through DSH and performs the action only if the human selects the approving option; you never receive permission from a skipped/cancelled answer or from your own assumptions.',
   'DEFAULT feature flow: after feature_review submits a complete design, call feature_design_review with feature_id so the owner can approve design or request changes; after feature_submit delivers a build with real checks, call feature_playtest_review so the owner can accept, rework (keep design) or redesign. If the owner wants changes or rework, pass their concrete feedback as note; without note, selecting change/rework returns feedback_needed and nothing changes, so talk to the user first. Never approve a design or accept a feature on the owner behalf.',
   'Release: once every planned feature is accepted and the owner has tried the complete build, call confirm_release so the owner can confirm or hold publishing. It never auto-releases and does not add new scope.',
-  'Legacy/advanced flows: approve_work_order for a classic or Studio work order; pass_gate for a classic stage gate; archive_work_order for a completed G6 batch; playtest_decision at G5 for lock/rework/stop; reopen_stage to send a classic stage back. In Studio G2 choose_style lets the owner pick a real style frame; in Studio G3/G4 slice_decision lets the owner accept or return a thin slice. Do not push these old steps on a project using feature packets unless the user asks to use them.',
+  'Legacy/advanced flows: approve_work_order for a classic or Studio work order; pass_gate for a classic stage gate; archive_work_order for a completed G6 batch; playtest_decision at G5 for lock/rework/stop; reopen_stage to send a classic stage back. In Studio G1 choose_stack lets the owner pick one of the director’s proposed tech candidates after discovery; G2 choose_style lets the owner pick a real style frame; G3/G4 slice_decision accepts or returns a thin slice. Do not push these old steps on a project using feature packets unless the user asks to use them.',
   'Before calling, ensure the draft/deliverable is complete and the card explains the consequence in plain language. After the tool returns, act only on the real owner choice. Never claim a design was approved, a feature accepted, a gate passed or a batch archived unless the tool returned that outcome.',
 ].join(' ')
 
@@ -110,6 +110,10 @@ function nextTitle(project: ProjectView, stage: StageView): string | null {
 
 function styleLabel(index: number, label: string): string {
   return `风格 ${String.fromCharCode(65 + index)} · ${label.slice(0, 48)}`
+}
+
+function stackOptionLabel(candidate: StudioStackCandidate): string {
+  return `技术路线：${candidate.label}${candidate.recommended ? '（推荐）' : ''}`
 }
 
 
@@ -254,6 +258,32 @@ function makeQuestion(action: DecisionAction, project: ProjectView, summary: str
         options: rows.map((frame, index) => ({
           label: styleLabel(index, frame.label),
           description: `按此真实风格帧作为之后实现与验看的视觉基准${frame.path ? ` · ${frame.path}` : ''}`,
+        })),
+      },
+    }
+  }
+  if (action === 'choose_stack') {
+    const proposal = project.studio?.discovery?.proposal
+    if (!proposal) throw new WorkflowError('STACK_PROPOSAL_REQUIRED', '导演还没有结合开局访谈提出技术候选，不能请用户选栈')
+    const lines = proposal.candidates.map((candidate) => {
+      const parts = [`- **${candidate.label}**${candidate.recommended ? '（AI 推荐）' : ''}：${candidate.reason}`]
+      if (candidate.components.length) parts.push(`  可复用框架/组件：${candidate.components.join('、')}`)
+      parts.push(`  代价与边界：${candidate.tradeoff}`)
+      return parts.join('\n')
+    })
+    if (proposal.rationale) detailParts.push(`**结合你的开局回答**\n\n${proposal.rationale}`)
+    detailParts.push(`**技术候选与取舍**\n\n${lines.join('\n\n')}`)
+    return {
+      detail: detailParts.join('\n\n'),
+      approveLabel: null,
+      secondLabel: null,
+      question: {
+        id: 'owner-choose-stack',
+        header: '开局定路线 · 技术栈由你选',
+        question: '先不写代码，也不用立刻答应。下面每个候选都写了适合这款游戏的理由、能复用的框架组件和真实代价。你更想走哪条技术路线？也可以选最接近你的偏好，再在对话里告诉 AI 想怎么调整。',
+        options: proposal.candidates.map((candidate) => ({
+          label: stackOptionLabel(candidate),
+          description: `${candidate.reason}${candidate.components.length ? ` 可复用：${candidate.components.join('、')}。` : ''}代价：${candidate.tradeoff}`,
         })),
       },
     }
@@ -437,6 +467,13 @@ function validateBeforeAsk(action: DecisionAction, project: ProjectView, args: a
     if (rows.length < 2) throw new WorkflowError('STYLE_FRAMES_INCOMPLETE', '请先在 G2.styleFrames 准备至少 2 张真实风格图，再请用户看图选择')
     if (rows.some((frame) => !frame.label || !frame.path)) throw new WorkflowError('STYLE_FRAME_INCOMPLETE', '每张风格帧都要有名称和真实图片路径，才能请用户选择')
   }
+  if (action === 'choose_stack') {
+    if (!project.studio) throw new WorkflowError('NOT_STUDIO', '这不是 Studio 项目，没有开局技术选择')
+    if (stage.id !== 'G1' || stage.passedAt) throw new WorkflowError('STACK_LOCKED', '只有尚未通过的方向阶段 G1 可以让用户选择开局技术路线')
+    const discovery = project.studio.discovery
+    if (!discovery?.completedAt) throw new WorkflowError('DISCOVERY_REQUIRED', '开局问题还没问完，先把参考体验、2D/2.5D/3D、风格、平台和技术偏好问清')
+    if (!discovery.proposal?.candidates.length) throw new WorkflowError('STACK_PROPOSAL_REQUIRED', '请先用 studio op="propose_stack" 写入结合用户回答的技术候选')
+  }
   if (action === 'slice_decision') {
     if (!project.studio) throw new WorkflowError('NOT_STUDIO', '这不是 Studio 项目，没有逐片验收动作')
     if (stage.id !== 'G3' && stage.id !== 'G4') throw new WorkflowError('NOT_SLICE_STAGE', '逐片验收只用于 Studio 的 G3/G4')
@@ -478,6 +515,12 @@ function conciseStudio(project: ProjectView): Record<string, unknown> | null {
   if (!studio) return null
   return {
     stack: studio.stack,
+    discovery: studio.discovery ? {
+      completedAt: studio.discovery.completedAt,
+      proposal: studio.discovery.proposal?.candidates.map((candidate) => ({
+        id: candidate.id, label: candidate.label, recommended: candidate.recommended,
+      })) ?? null,
+    } : null,
     styleChoice: studio.styleChoice,
     slices: studio.slices,
     activeSliceId: studio.activeSliceId,
@@ -664,6 +707,25 @@ export function createGameOwnerDecisionTool(ctx: any, service: WorkflowService) 
         const changed = await service.chooseStyle({ path: project.path, index })
         project = changed.project
         return { ok: true, decision: 'style_chosen', index, message: `${changed.message} 接下来准备/验证技术栈脚手架与薄切片，再由用户拍板 G2。`, project: conciseProject(project) }
+      }
+
+      if (action === 'choose_stack') {
+        const candidates = project.studio?.discovery?.proposal?.candidates ?? []
+        const chosen = candidates.find((candidate) => hasSelected(selected, stackOptionLabel(candidate)))
+        if (!chosen) {
+          return {
+            ok: true, decision: 'unanswered',
+            message: '用户没有选择任何技术路线，也没有授权 AI 代选。不要 scaffold 或锁定技术栈；听用户补充偏好，必要时更新候选后再次请用户选择。',
+            project: conciseProject(project),
+          }
+        }
+        const changed = await service.chooseStack({ path: project.path, stack: chosen.id })
+        project = changed.project
+        return {
+          ok: true, decision: 'stack_chosen', stack: chosen.id,
+          message: `${changed.message} 现在可以继续完善 G1 方向草案；等用户本人批准 G1 通过后，技术栈才锁定并进入 G2 蓝图/风格/脚手架。`,
+          project: conciseProject(project), studio: conciseStudio(project),
+        }
       }
 
       if (action === 'slice_decision') {

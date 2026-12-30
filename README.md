@@ -1,17 +1,33 @@
 # dsh-game-workflow
 
-`dsh-game-workflow` 1.4.0 是 DeepSeek Harness（DSH）的本地插件 bundle，把“从零到一做一个可发布的小游戏”做成**全流程留在对话里的 AI 游戏导演**体验。在“游戏开发模式”会话里像聊天一样说想要的感觉，AI 导演会一次只问一个关键问题、给推荐、找同类游戏的截图和预告片帮你理解画面与玩法，并替你写方向、切片、工作单和试玩记录；**你只负责聊喜好、批准、亲手试玩和最终拍板**。新项目默认使用 **Studio 流程：按本作分析项目专属生产域、逐项设计验收、可试玩垂直切片、真实测试和独立 Git 提交**；旧项目保留原有阶段流程。每张实现工单都有可回看、可回炉的循环版本；你和团队也可以按需求关联美术资产，用 `game_art` 记录方案、真实制作与验收，而不让 AI 先做完再让你“选”。
+`dsh-game-workflow` 1.5.0 是 DeepSeek Harness（DSH）的本地插件 bundle，把“从零到一做一个可发布的小游戏”做成**全流程留在对话里的 AI 游戏导演**体验。在“游戏开发模式”会话里像聊天一样说想要的感觉，AI 导演会一次只问一个关键问题、给推荐、找同类游戏的截图和预告片帮你理解画面与玩法，并替你写方向、切片、工作单和试玩记录；**你只负责聊喜好、批准、亲手试玩和最终拍板**。新项目默认使用 **Studio 流程：按本作分析项目专属生产域、逐项设计验收、可试玩垂直切片、真实测试和独立 Git 提交**；旧项目保留原有阶段流程。每张实现工单都有可回看、可回炉的循环版本；你和团队也可以按需求关联美术资产，用 `game_art` 记录方案、真实制作与验收，而不让 AI 先做完再让你“选”。
 
 默认不会把你带去另一个页面：会话页就是主操作面，右侧 **“游戏进度”** 会自动显示阶段、下一步和 AI 草案；条件成熟时还会出现**由你本人点击**的轻量拍板按钮（批准工作单、确认通过、归档批次或 G5 决定）。完整工作台页面仍保留，但只作为右侧进度页底部的高级后备。
 
 行为规则见 [DSH_RULES.md](DSH_RULES.md)，阶段做法与背景手册见 [PLAYBOOK.md](PLAYBOOK.md)，高级后备提示词见 [templates/DSH_PROMPTS.md](templates/DSH_PROMPTS.md)。许可为 MIT，见 [LICENSE](LICENSE)。
+
+## 开局：先问清“像什么游戏、2D/2.5D/3D、什么风格、在哪玩、技术偏好”，再选技术
+
+**新项目创建后不会先替你选引擎。** 右侧「游戏进度」的「开局准备」卡和 `status.nextStep` 会带导演一次只问一个关键问题（也可以自由输入或说“听你建议”）：
+
+1. **参考游戏/体验**：最像哪 1–2 款游戏、喜欢它们的玩法节奏/氛围/画面/机制；没有参考可以说“你来推荐”，导演可调用 `game_reference_search` 展示 2–3 个真实官方截图/预告片帮助找感觉。
+2. **画面维度**：2D 平面、2.5D 有层次，还是 3D 立体世界；不确定可以听建议。
+3. **美术风格**：像素、手绘、低多边形、写实、国风、霓虹或其他配色/质感。
+4. **平台/操作**：首版先做手机触屏、电脑网页键鼠或多端。
+5. **技术偏好/约束**：Godot、Cocos Creator、纯网页 TypeScript、Vue 3、Phaser/Pixi/Three，或“没偏好，听你建议”。
+
+用户回答由 `game_workflow action="studio" fields_json={"op":"discover","key":"...","value":"..."}` 逐项记录；五项未齐前不能写愿景/生产域/功能包或代码（会报 `DISCOVERY_REQUIRED`）。访谈齐后导演用 `propose_stack` 给出 **2–3 个有真实取舍的候选**：每个写清适合这款游戏的依据、可复用引擎/框架/组件、代价与边界，并推荐其一；**不再默认 Phaser**。用户必须通过 `game_owner_decision action="choose_stack"`（对话卡）或右侧开局卡中的候选按钮本人选定；AI 不能代选，跳过不算同意。修改早期回答后旧候选自动失效，会重新请用户选。
+
+**真实支持边界：** 当前插件可以自动生成并验证 `vanilla`（纯 TypeScript + Vite + DOM/CSS）、`vue3`（Vue 3 + Vite）、`phaser`（Phaser 3 + Vite）、`pixi`（PixiJS + Vite）、`three`（Three.js + Vite）。用户想用 Godot、Cocos Creator 等其他引擎时，导演要如实说明当前不能自动 scaffold/复核，比较适用条件与代价，由用户决定是选受支持路线还是暂停自动脚手架另行商量；不会把未支持引擎伪装成可一键落地的候选。旧项目（`studio.discovery=null`）保持原有流程，不强制重新访谈。
+
+用户选定技术栈后，导演先 `studio {"op":"scaffold"}`（不传 stack）按该栈生成并验证可运行工程；随后才按本作玩法写愿景、项目专属生产域（1–10 个按需）和功能包。功能包流程全程受开局 gate 保护：五项未齐时任何生产操作被拒；未给出候选或未由用户选栈时不能写愿景、生产域或功能包；未按用户所选路线 scaffold 前，`set_vision`、`set_domains`、`upsert_feature`、`feature_start` 等全部被拒。
 
 ## 新版默认流程：先想清游戏，再一个功能包一个功能包做（1.3.0）
 
 新项目默认走适合新手的**功能包生产流程**，不再要求用户逐门填写 G1–G7 或理解切片/工作单术语；旧的 classic / Studio 切片流程保留给已有项目与愿意使用的进阶用户。
 
 - **八个步骤**在右侧「游戏进度」顶部显示：想清楚游戏 → 游戏设计蓝图 → 风险原型 → 可玩垂直切片 → 锁定玩法并排好生产 → 做成可玩功能 → 内容完整与打磨 → 发布候选。已实现部分按真实状态推进，当前该做什么直接写在下一步卡片里。
-- **项目专属生产域（按玩法分析，1–10 个，按需）**：新 Studio 项目默认 `production.domains = {}`，不再固定七个生产域。AI 先用 `set_vision` 写清愿景，再根据这款游戏真正要玩的体验用 `action="studio"` 的 `fields_json` 提交 `{"op":"set_domains","analysis":"为什么按这款游戏拆成这些域、哪些常见系统本作不需要","domains":[{"id":"core-rules","title":"核心规则","short":"规则","icon":"target","question":"这个域必须回答的关键设计问题","description":"...","note":"本作取舍/边界","deliverables":["..."],"promptPoints":["..."],"applicable":true}]}` 定义域。共 1–10 个，按实际分析决定，简单街机通常 2–4 个、复杂游戏可更多，不强迫固定数字，也不为无关系统建域（俄罗斯方块/打飞机不设背包、剧情；生存/RPG 才可能需要世界、背包、角色、剧情）。`id` 小写字母开头，只含小写字母/数字/连字符，最长 32；`title`≤60 字、`short`≤16 字、`question` 必填≤300 字、`description`≤1200 字、`note`≤2000 字、`analysis` 必填≤2000 字；可选 `deliverables`≤6 项、`promptPoints`≤8 项；`applicable:false` 必须在 `note` 写原因；`icon` 只能从 `flag`/`target`/`folder`/`users`/`book`/`image`/`refresh`/`gamepad`/`sparkles`/`play`/`clock`/`list`/`message`/`edit`/`file` 中选。之后用 `plan_domain` 更新任一已定义域，`upsert_feature` 的 `feature.domain` 必须是本项目已定义域。`set_domains` 是全量替换：旧七域 id 可复用、旧项目 state 自动保留原有七域不丢数据，但不得删除已有功能包引用的域（否则报 `DOMAIN_IN_USE`）。右侧看板动态显示 `ProductionView.domainAnalysis` 与各域 `icon`。
+- **项目专属生产域（按玩法分析，1–10 个，按需）**：新 Studio 项目默认 `production.domains = {}`，不再固定七个生产域。AI 先完成开局访谈、提出技术候选并由用户选定、生成脚手架，再用 `set_vision` 写清愿景，再根据这款游戏真正要玩的体验用 `action="studio"` 的 `fields_json` 提交 `{"op":"set_domains","analysis":"为什么按这款游戏拆成这些域、哪些常见系统本作不需要","domains":[{"id":"core-rules","title":"核心规则","short":"规则","icon":"target","question":"这个域必须回答的关键设计问题","description":"...","note":"本作取舍/边界","deliverables":["..."],"promptPoints":["..."],"applicable":true}]}` 定义域。共 1–10 个，按实际分析决定，简单街机通常 2–4 个、复杂游戏可更多，不强迫固定数字，也不为无关系统建域（俄罗斯方块/打飞机不设背包、剧情；生存/RPG 才可能需要世界、背包、角色、剧情）。`id` 小写字母开头，只含小写字母/数字/连字符，最长 32；`title`≤60 字、`short`≤16 字、`question` 必填≤300 字、`description`≤1200 字、`note`≤2000 字、`analysis` 必填≤2000 字；可选 `deliverables`≤6 项、`promptPoints`≤8 项；`applicable:false` 必须在 `note` 写原因；`icon` 只能从 `flag`/`target`/`folder`/`users`/`book`/`image`/`refresh`/`gamepad`/`sparkles`/`play`/`clock`/`list`/`message`/`edit`/`file` 中选。之后用 `plan_domain` 更新任一已定义域，`upsert_feature` 的 `feature.domain` 必须是本项目已定义域。`set_domains` 是全量替换：旧七域 id 可复用、旧项目 state 自动保留原有七域不丢数据，但不得删除已有功能包引用的域（否则报 `DOMAIN_IN_USE`）。右侧看板动态显示 `ProductionView.domainAnalysis` 与各域 `icon`。
 - **功能包是基本单位**：状态依次为 待设计 → 待你确认设计 → 待实现 → 待你试玩 → 已完成（另有暂缓）。每个包有玩家故事、范围、不做项、验收、试玩步骤、服务端规则、内容/美术需求与归属生产域；保存在 `state.production`，并生成 `docs/GAME_PLAN.md` 和 `docs/design/F-xxx.md`。
 - **每一步都让用户拍板**：设计由用户通过对话卡或右侧「通过设计 / 要改」确认；实现只在该确认之后。交付后用户先亲手试玩，再在对话卡或右侧选「验收通过 / 退回返工 / 退回重新设计」。AI 不能批准设计、验收功能包、接受需求、代选美术方案或替用户试玩；验收与退回都有 owner-only 服务校验。所有计划功能包都验收完后，AI 用 `confirm_release` 请用户选择「确认发布 / 先不发布」，用户未确认前项目不会标记完成。
 - **关联需求跟着功能包的真实进度走**：功能包关联的需求会从待排期进入已排入；开工时进入进行中，提交试玩后进入待验收；只有用户本人验收通过该功能包，关联需求才完成。退回返工或重设计会把关联需求放回已排入，用户点过“需要修改”的旧提交不会被自动完成。
@@ -76,7 +92,7 @@ git clone https://github.com/locxiang/dsh-game-workflow.git
 **Studio 的硬保障**
 
 - **风格不是口头形容词。** G2 必须把 2–3 张同一游戏的完整画面存到项目内（`docs/style-a.png` 等）并写到 `styleFrames`；只有用户在真实选择卡 `choose_style` 中看图选了哪套才生效，AI 不能代选。过门前可重新看图改选；过门后风格、栈和切片锁定。
-- **脚手架不是配置模板堆。** `game_workflow` 的 `studio` 操作支持 `phaser` / `three` / `pixi` + Vite + TypeScript，生成可运行基线、分层目录、构建/测试脚本与切片测试场景。G2 必须真实执行 `npm install`、`npm test`、`npm run typecheck`、`npm run build`。
+- **脚手架不是配置模板堆。** `game_workflow` 的 `studio` 操作支持 `vanilla`（纯 TypeScript + Vite + DOM/CSS）/ `vue3` / `phaser` / `pixi` / `three`，按用户在开局候选中亲自选定的栈生成可运行基线、分层目录、构建/测试脚本与切片测试场景。G2 必须真实执行 `npm install`、`npm test`、`npm run typecheck`、`npm run build`。
 - **G3/G4 工作单由切片自动生成，不手写大单。** G3 只做 S-001；G4 只做当前片或当前轮返工。先 `approve_work_order`，再 `submit_plan` 复用常驻团队实现；不能用 `update_fields` 改 Studio G3/G4 工作单。
 - **没有真实提交、真实测试就没有“完成”。** 每张实现工单的批准基线会记下 Git HEAD；`submit_report` 时插件独立检查：这一轮存在新的实现 commit、实现/配置/测试工作区干净（只允许插件写生成文档与状态）、`npm run test` / `typecheck` / `build` 三道命令真实跑过且退出码 0。只改文档或伪造报告会被拒绝。`studio {"op":"checkpoint","message":"..."}` 用于创建实现提交，不是完成/验收。
 - **每片有独立可试玩入口。** 规则保持在纯 TypeScript 核心；引擎/DOM 只在适配层；数据表只写配置。每片自己的 `testScene` 用 `npm run dev` 打开，用户亲手操作看结果；自动测试覆盖规则/交互逻辑，不替代人工试玩。
@@ -412,7 +428,7 @@ pnpm check
 
 - `pnpm typecheck`：`tsc --noEmit`，覆盖 `src/**/*.ts` 与 `test/**/*.ts`。
 - `pnpm build`：重建 `lib/index.js` 与 `lib/client.js`。
-- `pnpm test`：`tsx --test test/*.test.ts`；`test/` 覆盖工作流、主工具、owner decision、参考检索、会话项目解析（`resolveSessionProject`）、需求池（`test/requirements.test.ts`：新增/局部更新/owner-only 路由、AI 不可完成、自动状态流转、回炉重置、旧状态兼容、生成文档）、实际子智能体读取（`test/live-team.test.ts`）、循环版本与美术（`test/cycle-art.test.ts`：逐条/整单验收与返工、旧接受被阻止、美术需求关联与真实文件、方案选择、owner-only 预览、只读 Meshy/Blender 探测及 `game_art` 工具边界）、动态生产域与功能包流程（`test/journey.test.ts`：新项目默认无预设域、按玩法 `set_domains` 定义专属域并记录 `domainAnalysis`、`plan_domain` 取舍、功能包设计批准/试玩验收、旧七域定义仅用于旧项目兼容、`set_domains` 等复用 `studio` 且工具保持 10 个顶层参数）与 Studio 端到端流程（`test/studio.test.ts`：G2看图选风格/真实脚手架/切片计划、用户逐片验收与返工、独立提交与干净树、真实测试/类型检查/构建复核、G3→G4→G5、旧项目不迁移）。**测试数量与结果以实际文件和本次全量运行输出为准，不在文档写死数量。**
+- `pnpm test`：`tsx --test test/*.test.ts`；`test/` 覆盖工作流、主工具、owner decision、参考检索、会话项目解析（`resolveSessionProject`）、需求池（`test/requirements.test.ts`：新增/局部更新/owner-only 路由、AI 不可完成、自动状态流转、回炉重置、旧状态兼容、生成文档）、实际子智能体读取（`test/live-team.test.ts`）、循环版本与美术（`test/cycle-art.test.ts`：逐条/整单验收与返工、旧接受被阻止、美术需求关联与真实文件、方案选择、owner-only 预览、只读 Meshy/Blender 探测及 `game_art` 工具边界）、开局先访谈与用户选栈（`test/onboarding.test.ts`：新项目不预设引擎、五问逐项记录、问齐前生产操作被拒、技术候选与可复用组件、AI 不能代选、跳过不算同意、改答案失效重选、未 scaffold 不能 feature_start、Godot/Cocos 边界诚实说明）与动态生产域及功能包流程（`test/journey.test.ts`：新项目默认无预设域、按玩法 `set_domains` 定义专属域并记录 `domainAnalysis`、`plan_domain` 取舍、功能包设计批准/试玩验收、旧七域定义仅用于旧项目兼容、`set_domains` 等复用 `studio` 且工具保持 10 个顶层参数）与 Studio 端到端流程（`test/studio.test.ts`：G2看图选风格/真实脚手架/切片计划、用户逐片验收与返工、独立提交与干净树、真实测试/类型检查/构建复核、G3→G4→G5、旧项目不迁移）。**测试数量与结果以实际文件和本次全量运行输出为准，不在文档写死数量。**
 - `pnpm check`：依次类型检查、构建、测试；提交前以实际运行结果为准。
 
 TypeScript 配置事实：`strict: false`、`strictNullChecks: true`、`noImplicitAny: false`。共享 `contract`、领域服务与 helpers 的类型设计较完整，React `h` 交界处作了放宽；**不要把它描述成“全 strict”**。
@@ -431,7 +447,7 @@ TypeScript 配置事实：`strict: false`、`strictNullChecks: true`、`noImplic
 - **旧项目不会自动升级为 Studio。** 打开的 classic 项目继续旧阶段、旧工作单与旧提示词；新规则中的经典条款仍适用。只有新建项目默认 Studio。Studio 的 G3/G4 不能通过完整档案手改工作单，仍须走切片批准/验收/返工流程。
 - **参考图片/视频需要网络，且只来自 Steam 官方商店。** 目前没有其他参考来源，不下载图片/视频，也不做图片的本地持久化缓存；只有 Host 内存中的商店 API 短时缓存。聊天图片是 Markdown 外链，视频是商店/预告片链接，聊天不内嵌播放器。参考仅用于风格说明，不是设计规范或可照搬素材。
 - **对话拍板依赖 DSH 的 `userQuestions` 服务。** 不可用时 Lead 必须先如实说明功能异常，不能假装已获同意；只有用户明确愿意时，才可把右侧底部“高级：完整档案与手动编辑 → 打开完整档案（可选）”作为降级路径。完整档案页里的手动操作只在用户自己打开时作为后备有效；主流程不主动引导去那里。
-- 当前版本为 `1.4.0`，是本地单用户插件；未做多用户/远程协作。
+- 当前版本为 `1.5.0`，是本地单用户插件；未做多用户/远程协作。
 - **尚未做真实多浏览器或移动端回归**；界面是中文优先的 DSH Web 界面，不应据此宣称所有浏览器、平板或手机均可正常使用。`zh` 与 `en` 目前都使用同一份中文词典（中文优先，不是完整英文界面）。
 - Agent Teams 任务板与团队工具依赖根会话的 Team 模式；环境未开启或不可用时，Lead 必须明说并请用户开启，不能自动建立团队。插件持久化角色编制与规划/报告，并只读展示 DSH 实际子智能体、Agent 状态与团队任务；不负责调度或并发控制，实际并发仍由 DSH/Agent Teams 管理。
 - 批准工作单、确认通过、G5 拍板、归档、Studio 选风格/切片验收与阶段退回，可由用户点击右侧对应按钮，或由 Lead 发起 `game_owner_decision` 的真实选择卡完成；逐项需求、整单/批次与美术方案/成品验收由用户在右侧的 owner-only 控件点击完成（Studio 切片也可走对话选择卡）。主工具和 `game_art` 没有这些动作；owner decision 只有拿到用户实际选择后才执行。经典 G3/G4/G7 整单接受由用户点击触发插件一并过关，G6 整单接受只归档该批、`finish`/`pass_gate`/右侧确认才归档并进入 G7，Studio 切片接受与阶段门分开。插件不会替用户点击，也不会自动开下一单。

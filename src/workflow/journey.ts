@@ -17,6 +17,7 @@ import type {
   ProductionSummary, ProductionView, StageId, WorkflowState,
 } from '../shared/contract'
 import { WorkflowError } from './errors'
+import { missingDiscoveryAnswers, nextDiscoveryQuestion } from './studio'
 
 export interface ProductionDomainMeta {
   id: ProductionDomainId
@@ -811,8 +812,39 @@ function nextActionFor(state: WorkflowState, production: ProductionState): Produ
   const designing = first('designing')
   if (designing) return { kind: 'design', featureId: designing.id, text: `AI 正在完善 ${designing.id}「${designing.title}」的设计` }
   if (state.currentStage === 'done') return { kind: 'done', featureId: null, text: '所有阶段与功能都已完成，可以发布或开始下一款游戏' }
+  // Discovery-first onboarding for projects created after 1.5: ask before
+  // choosing an engine, then let the owner pick among the director's shortlist.
+  const discovery = state.studio?.discovery
+  if (discovery) {
+    if (!discovery.completedAt) {
+      const next = nextDiscoveryQuestion(discovery)
+      const missing = missingDiscoveryAnswers(discovery).length
+      return {
+        kind: 'plan', featureId: null,
+        text: `先像游戏导演一样聊清开局，不要先定引擎或写代码。${next ? `一次只问一个：${next.question}` : '把剩余偏好问完。'}用户回答后用 studio op="discover" 记录（还差 ${missing} 项）。`,
+      }
+    }
+    if (!discovery.proposal) {
+      return {
+        kind: 'plan', featureId: null,
+        text: '开局回答已齐。结合用户偏好和相似游戏参考，用 studio op="propose_stack" 给出 2–3 个有真实取舍的技术候选（写清适用理由、可复用框架/组件和代价），并推荐其中一个；不要预设引擎。',
+      }
+    }
+    if (!state.studio?.stack) {
+      return {
+        kind: 'plan', featureId: null,
+        text: '技术候选已给出，但用户还没选定。调用 game_owner_decision action="choose_stack" 请用户本人选择；不要先写代码、生成脚手架或使用某个引擎。',
+      }
+    }
+  }
   if (production.features.length === 0) {
     if (state.studio?.mode === 'studio') {
+      if (discovery && !state.studio.scaffoldedAt) {
+        return {
+          kind: 'plan', featureId: null,
+          text: '用户已选定技术路线。先用 studio op="scaffold" 按该栈生成并验证可运行脚手架（不传 stack），再按本作玩法写愿景与生产域。',
+        }
+      }
       if (!clean(production.vision)) {
         return { kind: 'plan', featureId: null, text: '先用一两句话写清游戏愿景与设计支柱，不用先选引擎或写代码' }
       }

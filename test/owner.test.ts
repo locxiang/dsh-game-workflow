@@ -43,7 +43,7 @@ test('owner decision tool asks the human, never acts on skip, and performs only 
   try {
     assert.deepEqual(tool.parameters.action.enum, [
       'approve_work_order', 'pass_gate', 'archive_work_order', 'playtest_decision', 'reopen_stage',
-      'choose_style', 'slice_decision', 'feature_design_review', 'feature_playtest_review', 'confirm_release',
+      'choose_stack', 'choose_style', 'slice_decision', 'feature_design_review', 'feature_playtest_review', 'confirm_release',
     ])
     const created = await service.createProject({ path: projectDir, name: '暖烘烘的小农场' })
     const spec = created.spec.stages as StageSpec[]
@@ -170,7 +170,7 @@ test('owner decision tool asks the human, never acts on skip, and performs only 
 test('Studio owner style card never lets the director choose and locks only the user-selected frame', async () => {
   const sandbox = await fs.mkdtemp(path.join(os.tmpdir(), 'gw-owner-style-'))
   const projectDir = path.join(sandbox, 'night-camp')
-  const service = createWorkflowService({ dataDir: path.join(sandbox, 'data'), resourceRoot: ROOT, mode: 'studio' })
+  const service = createWorkflowService({ dataDir: path.join(sandbox, 'data'), resourceRoot: ROOT, mode: 'studio', onboarding: 'legacy' })
   const asked: any[] = []
   const responses: string[][] = []
   const ctx = {

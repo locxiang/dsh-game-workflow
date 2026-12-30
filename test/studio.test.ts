@@ -145,7 +145,7 @@ async function commitRound(service: ReturnType<typeof createWorkflowService>, pr
 test('Studio new projects follow visible style choices, runnable scaffolds, thin slices and verified Git rounds', async () => {
   const sandbox = await fs.mkdtemp(path.join(os.tmpdir(), 'gw-studio-'))
   const projectDir = path.join(sandbox, 'projects', 'night-camp')
-  const service = createWorkflowService({ dataDir: path.join(sandbox, 'data'), resourceRoot: ROOT, mode: 'studio' })
+  const service = createWorkflowService({ dataDir: path.join(sandbox, 'data'), resourceRoot: ROOT, mode: 'studio', onboarding: 'legacy' })
   try {
     const created = await service.createProject({ path: projectDir, name: '守夜小营地' })
     assert.equal(created.project.currentStage, 'G1')
@@ -176,7 +176,7 @@ test('Studio new projects follow visible style choices, runnable scaffolds, thin
     assert.match(chosen.message, /已由用户看图选定/)
 
     const scaffold = await service.studioOp({ path: projectDir, op: 'scaffold', stack: 'phaser' })
-    assert.equal(scaffold.project.studio?.stack, 'phaser')
+    assert.equal(scaffold.project.studio?.stack?.id, 'phaser')
     assert.ok(scaffold.project.studio?.scaffoldCommit)
     assert.ok(scaffold.project.studio?.scaffoldedAt)
     for (const file of ['package.json', 'tsconfig.json', 'vite.config.ts', '.gitignore', 'index.html', 'src/main.ts', 'src/app/meta.ts', 'src/platform/bootstrap.ts', 'tests/modules/smoke.test.ts', 'tests/scenes/smoke.html']) {

@@ -302,7 +302,7 @@ test('game_workflow reuses the studio envelope and owner tool records real user 
   const workspace = path.join(sandbox, 'workspace')
   const dataDir = path.join(sandbox, 'data')
   await fs.mkdir(workspace, { recursive: true })
-  const service = createWorkflowService({ dataDir, resourceRoot: ROOT, mode: 'studio' })
+  const service = createWorkflowService({ dataDir, resourceRoot: ROOT, mode: 'studio', onboarding: 'legacy' })
   let nextChoice = '通过'
   const ctx: any = {
     get: (name: string) => name === 'workingDirectory' ? { get: () => workspace } : undefined,

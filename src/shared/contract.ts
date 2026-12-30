@@ -181,7 +181,44 @@ export interface TeamRole {
   contextBrief: string
 }
 
-export type StudioStackId = 'phaser' | 'three' | 'pixi'
+export type StudioStackId = 'vanilla' | 'vue3' | 'phaser' | 'pixi' | 'three' | 'godot'
+export type StudioDimensionPreference = '2d' | '2.5d' | '3d' | 'unsure'
+export type StudioPlatformPreference = 'mobile' | 'desktop' | 'web' | 'multi' | 'unsure'
+export type StudioTechPreference =
+  | 'no-preference' | 'vanilla' | 'vue3' | 'phaser' | 'pixi' | 'three' | 'godot' | 'cocos' | 'other'
+
+/**
+ * What the director learns from the user before any engine or architecture is
+ * recommended. These are conversation answers, not a form the user has to fill.
+ */
+export interface StudioDiscovery {
+  startedAt: string
+  referenceGames: string | null
+  dimension: StudioDimensionPreference | null
+  visualStyle: string | null
+  platform: StudioPlatformPreference | null
+  techPreference: StudioTechPreference | null
+  techPreferenceNote: string
+  completedAt: string | null
+  proposal: StudioStackProposal | null
+}
+
+/** One engine/framework option the director put in front of the user. */
+export interface StudioStackCandidate {
+  id: StudioStackId
+  label: string
+  reason: string
+  tradeoff: string
+  components: string[]
+  recommended: boolean
+}
+
+export interface StudioStackProposal {
+  createdAt: string
+  recommended: StudioStackId
+  rationale: string
+  candidates: StudioStackCandidate[]
+}
 export type StudioSliceStatus = 'planned' | 'working' | 'review' | 'accepted' | 'rework'
 
 /** A user-approved, independently playable and testable unit of work. */
@@ -226,6 +263,11 @@ export interface StudioStyleChoice {
 
 export interface StudioState {
   mode: 'studio'
+  /**
+   * Present on projects created with the discovery-first onboarding. Older
+   * projects keep `null` so their in-flight stack decision is never blocked.
+   */
+  discovery: StudioDiscovery | null
   stack: StudioStackChoice | null
   /** When starter files were written and committed; the stack cannot be switched afterwards. */
   scaffoldedAt: string | null
@@ -257,7 +299,8 @@ export interface GitSnapshot {
 }
 
 export interface StudioView extends StudioState {
-  recommendation: StudioRecommendation
+  /** Legacy fallback only; discovery-first projects get a proposal from the director instead. */
+  recommendation: StudioRecommendation | null
   git: GitSnapshot
 }
 

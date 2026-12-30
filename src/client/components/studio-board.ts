@@ -11,7 +11,7 @@ import { React, h, useState } from '../runtime'
 import { request } from '../api'
 import { tf } from '../helpers'
 import { Icon } from './icons'
-import type { ProjectView, StudioRecommendation, StudioSlice, StudioView } from '../../shared/contract'
+import type { ProjectView, StudioDiscovery, StudioRecommendation, StudioSlice, StudioStackCandidate, StudioView } from '../../shared/contract'
 
 type Translate = (key: string, vars?: Record<string, string>) => string
 
@@ -184,6 +184,40 @@ export const STUDIO_CSS = `
 @media (prefers-reduced-motion: reduce) {
   .gwp-stu-frame, .gwp-stu-bar-fill, .gwp-stu-more-chev, .gwp-stu-row-chev { transition: none; }
 }
+
+/* Discovery-first onboarding */
+.gwp-stu-open { margin-bottom: 11px; padding: 11px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--gwp-violet) 28%, var(--dsw-alias-border-l1)); background: linear-gradient(145deg, color-mix(in srgb, var(--gwp-violet) 10%, var(--dsw-alias-bg-base)), color-mix(in srgb, var(--gwp-cyan) 5%, var(--dsw-alias-bg-base))); }
+.gwp-stu-open-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; }
+.gwp-stu-open-title { margin: 0; font-size: 12.5px; font-weight: 760; letter-spacing: -.01em; }
+.gwp-stu-open-progress { margin-left: auto; padding: 2px 7px; border-radius: 99px; color: color-mix(in srgb, var(--gwp-violet) 68%, var(--dsw-alias-label-primary)); background: color-mix(in srgb, var(--gwp-violet) 12%, transparent); font-size: 9.5px; font-weight: 700; }
+.gwp-stu-open-note { margin: 0 0 8px; color: var(--dsw-alias-label-secondary); font-size: 10.5px; line-height: 1.6; }
+.gwp-stu-open-answers { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 8px; }
+.gwp-stu-open-answer { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 3px 7px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l1); background: color-mix(in srgb, var(--dsw-alias-bg-base) 74%, transparent); font-size: 9.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.gwp-stu-open-answer b { flex: none; color: var(--dsw-alias-label-secondary); font-weight: 600; }
+.gwp-stu-open-question { padding: 9px 10px; border-radius: 10px; background: color-mix(in srgb, var(--dsw-alias-bg-base) 80%, transparent); border-left: 3px solid var(--gwp-cyan); }
+.gwp-stu-open-question > span { display: block; margin-bottom: 3px; color: var(--gwp-cyan); font-size: 9px; font-weight: 760; letter-spacing: .06em; }
+.gwp-stu-open-question p { margin: 0; font-size: 12px; line-height: 1.65; color: var(--dsw-alias-label-primary); }
+.gwp-stu-open-wait { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.6; }
+.gwp-stu-open-chosen { display: flex; align-items: flex-start; gap: 7px; padding: 9px 10px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--gwp-mint) 34%, transparent); background: color-mix(in srgb, var(--gwp-mint) 9%, var(--dsw-alias-bg-base)); }
+.gwp-stu-open-chosen > svg { flex: none; margin-top: 2px; color: var(--gwp-mint); }
+.gwp-stu-open-chosen strong { display: block; font-size: 11.5px; }
+.gwp-stu-open-chosen span { display: block; margin-top: 2px; color: var(--dsw-alias-label-secondary); font-size: 10px; line-height: 1.55; }
+.gwp-stu-open-cands { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+.gwp-stu-open-cand { min-width: 0; padding: 9px 10px; border-radius: 11px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); }
+.gwp-stu-open-cand.is-rec { border-color: color-mix(in srgb, var(--gwp-violet) 38%, var(--dsw-alias-border-l1)); background: linear-gradient(140deg, color-mix(in srgb, var(--gwp-violet) 6%, var(--dsw-alias-bg-base)), var(--dsw-alias-bg-base)); }
+.gwp-stu-open-cand-top { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-bottom: 4px; }
+.gwp-stu-open-cand-name { font-size: 11.5px; font-weight: 740; line-height: 1.45; color: var(--dsw-alias-label-primary); }
+.gwp-stu-open-rec { padding: 1px 6px; border-radius: 99px; color: color-mix(in srgb, var(--gwp-violet) 70%, var(--dsw-alias-label-primary)); background: color-mix(in srgb, var(--gwp-violet) 12%, transparent); font-size: 9px; font-weight: 700; }
+.gwp-stu-open-reason { margin: 0 0 6px; color: var(--dsw-alias-label-primary); font-size: 10.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.gwp-stu-open-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 0 0 5px; font-size: 9.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.gwp-stu-open-meta b { flex: none; color: var(--dsw-alias-label-secondary); font-weight: 650; }
+.gwp-stu-open-comp { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.gwp-stu-open-comp span { padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, var(--gwp-sky) 10%, transparent); color: color-mix(in srgb, var(--gwp-sky) 76%, var(--dsw-alias-label-primary)); }
+.gwp-stu-open-tradeoff { margin: 0 0 7px; color: var(--dsw-alias-label-secondary); font-size: 10px; line-height: 1.58; overflow-wrap: anywhere; }
+.gwp-stu-open-btn { width: 100%; justify-content: center; min-height: 30px; font-size: 11px; }
+.gwp-stu-open-foot { margin: 8px 0 0; color: var(--dsw-alias-label-secondary); font-size: 9.5px; line-height: 1.55; }
+.gwp-stu-open-fold { margin-top: 7px; }
+.gwp-stu-open-fold > summary { color: var(--dsw-alias-label-secondary); font-size: 10px; cursor: pointer; }
 `
 
 export function isStudioProject(project: ProjectView): boolean {
@@ -378,6 +412,17 @@ function StyleFrameCard({
  * POST {action:'sliceDecision', path, decision:'accept'|'rework'};
  * both return `{project, message?}` through the owner-only route.
  */
+const DISCOVERY_KEYS = ['referenceGames', 'dimension', 'visualStyle', 'platform', 'techPreference'] as const
+type DiscoveryKey = typeof DISCOVERY_KEYS[number]
+
+function discoveryAnswer(t: Translate, discovery: StudioDiscovery, key: DiscoveryKey): string {
+  if (key === 'referenceGames') return discovery.referenceGames || ''
+  if (key === 'visualStyle') return discovery.visualStyle || ''
+  if (key === 'dimension') return discovery.dimension ? t(`studio.openDimension.${discovery.dimension}`) : ''
+  if (key === 'platform') return discovery.platform ? t(`studio.openPlatform.${discovery.platform}`) : ''
+  return discovery.techPreferenceNote.trim() || (discovery.techPreference ? t(`studio.openTech.${discovery.techPreference}`) : '')
+}
+
 export function StudioBoard({ project, onProject, reload, t }: {
   project: ProjectView
   onProject?: (project: ProjectView) => void
@@ -387,6 +432,7 @@ export function StudioBoard({ project, onProject, reload, t }: {
   const [busy, setBusy] = useState('')
   const [styleNotice, setStyleNotice] = useState<Notice | null>(null)
   const [decisionNotice, setDecisionNotice] = useState<Notice | null>(null)
+  const [openNotice, setOpenNotice] = useState<Notice | null>(null)
   const studio = project.studio
   if (!studio) return null
 
@@ -394,6 +440,8 @@ export function StudioBoard({ project, onProject, reload, t }: {
   const frames = styleFramesOf(project)
   const g2 = project.stages.find((stage) => stage.id === 'G2')
   const g2Passed = g2?.status === 'passed'
+  const g1 = project.stages.find((stage) => stage.id === 'G1')
+  const g1Passed = g1?.status === 'passed'
   const styleChoice = studio.styleChoice || null
   const canChooseStyle = stageId === 'G2' && !g2Passed && !project.completed
   const inDecideStage = stageId === 'G3' || stageId === 'G4'
@@ -405,6 +453,8 @@ export function StudioBoard({ project, onProject, reload, t }: {
   const showDecision = Boolean(active && active.status === 'review' && inDecideStage)
   const stack = studio.stack || null
   const rec = studio.recommendation || null
+  const discovery = studio.discovery || null
+  const canChooseStack = stageId === 'G1' && !g1Passed && !studio.scaffoldedAt && !project.completed
   const chosenLabel = stack ? stackLabel(stack.id, rec) : ''
   const recLabel = rec ? (rec.label || stackShort(rec.stack)) : ''
   const git = studio.git || null
@@ -416,9 +466,11 @@ export function StudioBoard({ project, onProject, reload, t }: {
   const baseline = String(studio.activeSliceBase || studio.gitBaseline || '')
   const baselineShort = shortHash(baseline)
 
-  const showStyleBlock = frames.length > 0 || canChooseStyle || Boolean(styleChoice) || stageId === 'G1' || stageId === 'G2'
-  const showStackBlock = Boolean(stack) || Boolean(rec) || stageId === 'G2'
-  const showSlicesBlock = total > 0 || stageId === 'G1' || stageId === 'G2' || stageId === 'G3' || stageId === 'G4'
+  const showStyleBlock = frames.length > 0 || canChooseStyle || Boolean(styleChoice) || stageId === 'G2' || (!discovery && stageId === 'G1')
+  const showStackBlock = !discovery
+    ? (Boolean(stack) || Boolean(rec) || stageId === 'G2')
+    : (Boolean(stack) || stageId === 'G2')
+  const showSlicesBlock = total > 0 || stageId === 'G2' || stageId === 'G3' || stageId === 'G4' || (!discovery && stageId === 'G1')
 
   function applyResult(result: any) {
     if (result?.project && onProject) {
@@ -440,6 +492,21 @@ export function StudioBoard({ project, onProject, reload, t }: {
       setStyleNotice({ kind: 'success', text: tf(t, 'studio.styleChosenNotice', { label }) })
     } catch (err) {
       setStyleNotice({ kind: 'error', text: `${t('studio.actionError')}${err instanceof Error ? err.message : String(err)}` })
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function chooseStack(candidate: StudioStackCandidate) {
+    if (busy || !canChooseStack) return
+    setBusy(`stack-${candidate.id}`)
+    setOpenNotice(null)
+    try {
+      const result: any = await request({ action: 'studioUser', op: 'chooseStack', path: project.path, stack: candidate.id })
+      applyResult(result)
+      setOpenNotice({ kind: 'success', text: tf(t, 'studio.openChosenNotice', { label: candidate.label }) })
+    } catch (err) {
+      setOpenNotice({ kind: 'error', text: `${t('studio.actionError')}${err instanceof Error ? err.message : String(err)}` })
     } finally {
       setBusy('')
     }
@@ -566,6 +633,83 @@ export function StudioBoard({ project, onProject, reload, t }: {
           : null)
       : null,
     stackHint ? h('p', { className: 'gwp-stu-hint' }, h(Icon, { name: 'message', size: 11 }), stackHint) : null)
+
+  // ---- Discovery-first onboarding -----------------------------------------
+  let discoveryBlock = null
+  // Keep the interview/shortlist open until the owner has actually chosen.
+  // Feature-packet projects legitimately stay on G1 until release, so stage
+  // alone is not a safe condition for hiding onboarding.
+  if (discovery && stageId === 'G1' && !g1Passed && !project.completed && (!discovery.completedAt || !stack)) {
+    const answered = DISCOVERY_KEYS.map((key) => ({ key, value: discoveryAnswer(t, discovery, key) }))
+    const doneCount = answered.filter((item) => Boolean(item.value)).length
+    const nextKey = answered.find((item) => !item.value)?.key
+    const proposal = discovery.proposal || null
+    const chosenId = stack?.id || null
+    const chosenCandidate = proposal?.candidates.find((candidate) => candidate.id === chosenId) || null
+    const cards = proposal
+      ? h('div', { className: 'gwp-stu-open-cands' }, proposal.candidates.map((candidate) => {
+        const selected = candidate.id === chosenId
+        const pending = busy === `stack-${candidate.id}`
+        return h('article', { key: candidate.id, className: `gwp-stu-open-cand${candidate.recommended ? ' is-rec' : ''}` },
+          h('div', { className: 'gwp-stu-open-cand-top' },
+            h('span', { className: 'gwp-stu-open-cand-name' }, candidate.label),
+            candidate.recommended ? h('span', { className: 'gwp-stu-open-rec' }, h(Icon, { name: 'sparkles', size: 8 }), t('studio.openRecommend')) : null),
+          h('p', { className: 'gwp-stu-open-reason' }, candidate.reason),
+          candidate.components.length > 0
+            ? h('div', { className: 'gwp-stu-open-meta' },
+              h('b', null, t('studio.openComponents')),
+              h('span', { className: 'gwp-stu-open-comp' }, candidate.components.map((item, index) => h('span', { key: index }, item))))
+            : null,
+          h('p', { className: 'gwp-stu-open-tradeoff' }, h('b', null, `${t('studio.openTradeoff')}：`), candidate.tradeoff),
+          h('button', {
+            type: 'button',
+            className: `gwp-actionbtn ${candidate.recommended && !chosenId ? 'is-primary' : 'is-secondary'} gwp-stu-open-btn`,
+            disabled: Boolean(busy) || !canChooseStack || selected,
+            onClick: () => { void chooseStack(candidate) },
+          }, pending
+            ? h(React.Fragment, null, h('span', { className: 'gwp-btn-spinner', 'aria-hidden': true }), t('studio.openChoosing'))
+            : selected
+              ? t('studio.openSelected')
+              : chosenId ? t('studio.openReselect') : t('studio.openChoose')))
+      }))
+      : null
+    discoveryBlock = h('section', { className: 'gwp-stu-open', 'aria-label': t('studio.openTitle') },
+      h('div', { className: 'gwp-stu-open-head' },
+        h('span', { className: 'gwp-stu-kicker' }, h(Icon, { name: 'message', size: 12 }), t('studio.openTitle')),
+        h('span', { className: 'gwp-stu-open-progress' }, tf(t, 'studio.openProgress', { done: String(doneCount) }))),
+      h('p', { className: 'gwp-stu-open-note' }, t('studio.openNote')),
+      answered.some((item) => Boolean(item.value))
+        ? h('div', { className: 'gwp-stu-open-answers' }, answered.filter((item) => Boolean(item.value)).map((item) =>
+          h('span', { key: item.key, className: 'gwp-stu-open-answer' },
+            h('b', null, t(`studio.open${item.key === 'referenceGames' ? 'Games' : item.key === 'dimension' ? 'Dimension' : item.key === 'visualStyle' ? 'Style' : item.key === 'platform' ? 'Platform' : 'Tech'}`)),
+            h('span', null, item.value))))
+        : null,
+      !discovery.completedAt
+        ? h('div', { className: 'gwp-stu-open-question' },
+          h('span', null, t('studio.openQuestion')),
+          h('p', null, nextKey ? t(`studio.openQ.${nextKey}`) : ''))
+        : !proposal
+          ? h('p', { className: 'gwp-stu-open-wait' }, t('studio.openWaiting'))
+          : chosenCandidate
+            ? h(React.Fragment, null,
+              h('div', { className: 'gwp-stu-open-chosen' },
+                h(Icon, { name: 'check', size: 13 }),
+                h('div', null,
+                  h('strong', null, `${t('studio.openChosen')}：${chosenCandidate.label}`),
+                  h('span', null, t('studio.openChosenNext')))),
+              cards ? h('details', { className: 'gwp-stu-open-fold' },
+                h('summary', null, t('studio.openCandidatesFold')),
+                cards) : null)
+            : h(React.Fragment, null,
+              h('div', { className: 'gwp-stu-open-cand-top' },
+                h('span', { className: 'gwp-stu-kicker' }, h(Icon, { name: 'target', size: 12 }), t('studio.openProposalTitle'))),
+              proposal?.rationale ? h('p', { className: 'gwp-stu-open-note' }, proposal.rationale) : null,
+              cards,
+              h('p', { className: 'gwp-stu-open-foot' }, t('studio.openNotSupported'))),
+      openNotice
+        ? h('div', { className: `gwp-notice is-${openNotice.kind}`, role: openNotice.kind === 'error' ? 'alert' : 'status' }, openNotice.text)
+        : null)
+  }
 
   // ---- Slice queue block -------------------------------------------------
   const sliceRows = slices.map((slice) => {
@@ -763,6 +907,7 @@ export function StudioBoard({ project, onProject, reload, t }: {
       h('span', { className: `gwp-stu-badge is-${project.completed ? 'ok' : g2Passed ? 'ok' : 'wait'}` },
         h(Icon, { name: project.completed ? 'check' : g2Passed ? 'lock' : 'sparkles', size: 10 }),
         project.completed ? t('studio.blueprintDone') : g2Passed ? t('studio.blueprintLocked') : t('studio.blueprintDraft'))),
+    discoveryBlock,
     showStyleBlock ? styleBlock : null,
     showStackBlock ? stackBlock : null,
     showSlicesBlock ? slicesBlock : null,
