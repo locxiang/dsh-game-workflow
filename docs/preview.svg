@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-labelledby="title desc">
+  <title id="title">Game Workflow preview</title>
+  <desc id="desc">Eight gate markers along a winding route lead to a game controller. Reusable team roles branch from the planning node.</desc>
+  <rect width="640" height="360" rx="24" fill="#EEF4FB"/>
+  <circle cx="560" cy="64" r="78" fill="#DCEBFA"/>
+  <circle cx="58" cy="318" r="96" fill="#E4F2EC"/>
+  <rect x="36" y="36" width="384" height="288" rx="22" fill="#FFFFFF" stroke="#C9D8E8" stroke-width="2"/>
+  <path d="M84 115 C 138 72, 170 164, 222 121 S 300 74, 344 119" fill="none" stroke="#C9D8E8" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="84" cy="115" r="16" fill="#0E8F7A"/>
+  <path d="M77 115l5 5 9-10" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="172" cy="111" r="16" fill="#0E8F7A"/>
+  <path d="M165 111l5 5 9-10" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="258" cy="111" r="16" fill="#0E8F7A"/>
+  <path d="M251 111l5 5 9-10" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="344" cy="114" r="18" fill="#FFFBEB" stroke="#E2A72E" stroke-width="5"/>
+  <circle cx="344" cy="114" r="5" fill="#E2A72E"/>
+  <g fill="#E6EEF7">
+    <circle cx="84" cy="228" r="16"/><circle cx="132" cy="228" r="16"/><circle cx="180" cy="228" r="16"/>
+    <circle cx="228" cy="228" r="16"/><circle cx="276" cy="228" r="16"/><circle cx="324" cy="228" r="16"/>
+  </g>
+  <g fill="#93A8BF">
+    <circle cx="84" cy="228" r="5"/><circle cx="132" cy="228" r="5"/><circle cx="180" cy="228" r="5"/>
+    <circle cx="228" cy="228" r="5"/><circle cx="276" cy="228" r="5"/><circle cx="324" cy="228" r="5"/>
+  </g>
+  <rect x="72" y="270" width="312" height="10" rx="5" fill="#DCE8F4"/>
+  <rect x="72" y="270" width="168" height="10" rx="5" fill="#0E8F7A"/>
+  <path d="M420 114h36" stroke="#A8BDD3" stroke-width="3" stroke-dasharray="5 8" stroke-linecap="round"/>
+  <g>
+    <circle cx="498" cy="154" r="45" fill="#FFFFFF" stroke="#B7CADD" stroke-width="2"/>
+    <circle cx="498" cy="154" r="36" fill="#F7FAFD"/>
+    <path d="M468 151a30 30 0 0 1 60 0v10a16 16 0 0 1-29 10l-1-2-1 2a16 16 0 0 1-29-10Z" fill="#162C46"/>
+    <path d="M483 148v14M476 155h14" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="513" cy="148" r="4" fill="#F6B64A"/>
+    <circle cx="521" cy="157" r="4" fill="#5AD1BB"/>
+  </g>
+  <g stroke="#A8BDD3" stroke-width="3" stroke-dasharray="5 8" stroke-linecap="round">
+    <path d="M466 88c8-26 22-32 42-26"/>
+    <path d="M528 222c-3 27-15 35-38 35"/>
+  </g>
+  <g>
+    <circle cx="458" cy="58" r="20" fill="#FFE7B8" stroke="#E2A72E" stroke-width="2"/>
+    <circle cx="458" cy="53" r="6" fill="#9A6205"/>
+    <path d="M447 69c2-8 20-8 22 0" fill="#9A6205"/>
+    <circle cx="568" cy="258" r="20" fill="#CDEBE2" stroke="#0E8F7A" stroke-width="2"/>
+    <circle cx="568" cy="253" r="6" fill="#086455"/>
+    <path d="M557 269c2-8 20-8 22 0" fill="#086455"/>
+    <circle cx="576" cy="72" r="14" fill="#DCE8F4" stroke="#8099B3" stroke-width="2"/>
+    <circle cx="176" cy="70" r="10" fill="#CDEBE2" stroke="#0E8F7A" stroke-width="2"/>
+  </g>
+</svg>
