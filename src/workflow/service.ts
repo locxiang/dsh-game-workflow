@@ -160,6 +160,40 @@ function transitionLinkedRequirements(
   return changed
 }
 
+/**
+ * Keep requirements explicitly linked to a feature packet in step with the
+ * feature's real lifecycle. Agent transitions can move work to review, never
+ * to done: only an owner decision can complete linked requirements. A ticket
+ * already flagged as needing changes is not swept into done by an old report.
+ */
+function transitionFeatureRequirements(
+  state: WorkflowState,
+  requirementIds: readonly string[] | null | undefined,
+  from: RequirementStatus[],
+  to: RequirementStatus,
+  now: string,
+  markChangesRequested = false,
+): boolean {
+  const ids = new Set(requirementIds ?? [])
+  if (ids.size === 0) return false
+  let changed = false
+  for (const item of state.requirements ?? []) {
+    if (!ids.has(item.id) || !from.includes(item.status) || item.status === to) continue
+    if (to === 'done' && item.changesRequestedAt) continue
+    item.status = to
+    item.updatedAt = now
+    if (markChangesRequested && (to === 'planned' || to === 'backlog')) {
+      item.changesRequestedAt = now
+    }
+    if (to === 'in_progress' || to === 'review') {
+      item.changesRequestedAt = null
+      if (to === 'review') item.reviewNote = ''
+    }
+    changed = true
+  }
+  return changed
+}
+
 const statePathOf = (projectDir: string): string => path.join(projectDir, STATE_DIR, STATE_FILE)
 
 function normalizeProjectPath(input: unknown): string {
@@ -2537,6 +2571,24 @@ export function createWorkflowService(options: WorkflowServiceOptions = {}) {
       const verified = await verifyProductionDelivery(projectDir, result.feature, result.feature.delivery.checks)
       result.feature.delivery.checks = verified
     }
+    if (result.feature) {
+      const ids = result.feature.requirementIds
+      if (op === 'upsert_feature' || op === 'feature_review') {
+        transitionFeatureRequirements(state, ids, ['backlog'], 'planned', now)
+      } else if (op === 'feature_start') {
+        // Design approval already happened; starting or resuming construction
+        // puts every linked ticket back into active work.
+        transitionFeatureRequirements(state, ids, ['backlog', 'planned', 'in_progress', 'review'], 'in_progress', now)
+      } else if (op === 'feature_submit') {
+        // The agent can hand work to the owner for playtest review, but this
+        // helper has no path to done.
+        transitionFeatureRequirements(state, ids, ['backlog', 'planned', 'in_progress', 'review'], 'review', now)
+      } else if (op === 'feature_park') {
+        transitionFeatureRequirements(state, ids, ['backlog', 'planned', 'in_progress'], 'parked', now)
+      } else if (op === 'feature_restore') {
+        transitionFeatureRequirements(state, ids, ['parked'], 'planned', now)
+      }
+    }
     state.production = result.production
     state.updatedAt = now
     state.project.updatedAt = now
@@ -2553,6 +2605,20 @@ export function createWorkflowService(options: WorkflowServiceOptions = {}) {
     const { projectDir, state } = await loadProject(input?.path)
     const now = nowIso(clock)
     const result = applyProductionOwnerDecision(normalizeProductionState(state.production, now), input, now)
+    const decision = String(input?.decision ?? '')
+    if (result.feature) {
+      const ids = result.feature.requirementIds
+      if (decision === 'approve_design') {
+        transitionFeatureRequirements(state, ids, ['backlog'], 'planned', now)
+      } else if (decision === 'accept') {
+        // Only this owner-only path completes linked requirements. Tickets
+        // already returned for changes stay open until a fresh delivery is
+        // submitted and explicitly accepted.
+        transitionFeatureRequirements(state, ids, ['backlog', 'planned', 'in_progress', 'review'], 'done', now)
+      } else if (decision === 'rework' || decision === 'redesign') {
+        transitionFeatureRequirements(state, ids, ['backlog', 'planned', 'in_progress', 'review'], 'planned', now, true)
+      }
+    }
     state.production = result.production
     state.updatedAt = now
     state.project.updatedAt = now

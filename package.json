@@ -1,6 +1,6 @@
 {
   "name": "dsh-game-workflow",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Conversation-first AI game director for DeepSeek Harness: guided feature-packet workflow, user-owned design and playtest decisions, real Git/npm delivery checks, layered subagent charters, live right-sidebar progress, and an art workshop.",
   "private": true,
   "type": "module",

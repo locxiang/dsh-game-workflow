@@ -33,6 +33,7 @@ const COMPLETE_DESIGN = {
   acceptance: '能从满仓、部分入库、整理三类操作得到明确结果，并可从存档恢复。',
   playtestSteps: '打开背包→拿木材填满→继续拾取石料→观察部分入库提示→再拾取→观察拒绝提示→整理后重启验证。',
   outOfScope: '不做交易、仓库扩充、装备强化和自动整理。',
+  requirementIds: ['R-001'],
 }
 
 function expectCode(fn: () => unknown, code: string): void {
@@ -190,6 +191,12 @@ test('game_workflow reuses the studio envelope and owner tool records real user 
     const created: any = await tool.execute({ action: 'create_project', name: '旅程测试' }, exec)
     assert.equal(created.project.currentStage, 'G1')
     const projectDir = created.project.path
+    const ticket: any = await tool.execute({ action: 'add_requirement', fields_json: JSON.stringify({ title: '背包容量与堆叠', priority: 'P0' }) }, exec)
+    assert.equal(ticket.requirement.id, 'R-001')
+    const ticketStatus = async () => {
+      const project: any = await service.getProject({ path: projectDir })
+      return project.project.requirements.find((item: any) => item.id === 'R-001').status
+    }
     const vision: any = await tool.execute({ action: 'studio', fields_json: JSON.stringify({ op: 'set_vision', vision: '测试一次完整的功能包验收流程。', pillars: ['每个功能可独立试玩'] }) }, exec)
     assert.match(vision.message, /已更新游戏愿景/)
     assert.ok(vision.production)
@@ -203,6 +210,8 @@ test('game_workflow reuses the studio envelope and owner tool records real user 
     assert.equal(upserted.featureId, 'F-001')
     assert.equal(upserted.created, true)
     assert.equal(upserted.featureStatus, 'designing')
+    assert.equal(await ticketStatus(), 'planned', 'linking a backlog ticket to a feature packet schedules it for that packet')
+    assert.equal(upserted.requirements.find((item: any) => item.id === 'R-001').status, 'planned')
     const reviewed: any = await tool.execute({ action: 'studio', fields_json: JSON.stringify({ op: 'feature_review', id: 'F-001' }) }, exec)
     assert.equal(reviewed.featureStatus, 'design_review')
     assert.equal(reviewed.production.features[0].status, 'design_review')
@@ -233,6 +242,7 @@ test('game_workflow reuses the studio envelope and owner tool records real user 
     assert.equal(designChoice.decision, 'design_approved')
     assert.equal(designChoice.feature.status, 'ready')
     assert.ok(designChoice.feature.designApprovedAt)
+    assert.equal(await ticketStatus(), 'planned', 'design approval does not mark linked requirements done')
     const readyStatus: any = await tool.execute({ action: 'status' }, exec)
     assert.equal(stepState(readyStatus, 'prototype'), 'done')
     assert.equal(stepState(readyStatus, 'slice'), 'current')
@@ -246,6 +256,7 @@ test('game_workflow reuses the studio envelope and owner tool records real user 
     // Agent continues implementation and submits a playtest.
     const started: any = await tool.execute({ action: 'studio', fields_json: JSON.stringify({ op: 'feature_start', id: 'F-001', workOrderId: 'W-001' }) }, exec)
     assert.equal(started.featureStatus, 'building')
+    assert.equal(await ticketStatus(), 'in_progress')
     const baseHead = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: projectDir, encoding: 'utf8' }).stdout.trim()
     assert.equal(started.production.features[0].buildBaseCommit, baseHead)
     // A playtest hand-off without a real source commit/checks is rejected.
@@ -278,6 +289,7 @@ test('game_workflow reuses the studio envelope and owner tool records real user 
     assert.notEqual(deliveredHead, baseHead, 'test fixture must create a real new commit')
     const submitted: any = await tool.execute({ action: 'studio', fields_json: JSON.stringify({ op: 'feature_submit', id: 'F-001', summary: '实现了容量与堆叠。', checks: 'npm test passed' }) }, exec)
     assert.equal(submitted.featureStatus, 'playtest')
+    assert.equal(await ticketStatus(), 'review', 'delivery waits for the owner without marking linked requirements done')
     assert.match(submitted.production.features[0].delivery.checks, /插件实际复核通过/)
     assert.equal(stepState(submitted, 'slice'), 'current', 'a feature in playtest is not yet accepted')
     nextChoice = '确认发布'
@@ -291,6 +303,31 @@ test('game_workflow reuses the studio envelope and owner tool records real user 
     const reworkFeedback: any = await ownerTool.execute({ action: 'feature_playtest_review', feature_id: 'F-001' }, exec)
     assert.equal(reworkFeedback.decision, 'feedback_needed')
     assert.equal((await service.getProject({ path: projectDir })).project.production!.features[0].status, 'playtest')
+    assert.equal(await ticketStatus(), 'review', 'an unanswered rework prompt must not return the linked ticket')
+
+    nextChoice = '退回返工'
+    const reworkChoice: any = await ownerTool.execute({ action: 'feature_playtest_review', feature_id: 'F-001', note: '满仓后继续拾取没有提示。' }, exec)
+    assert.equal(reworkChoice.decision, 'reworked')
+    assert.equal(await ticketStatus(), 'planned', 'owner rework returns linked requirements to the plan rather than completing them')
+    assert.ok((await service.getProject({ path: projectDir })).project.requirements.find((item: any) => item.id === 'R-001')?.changesRequestedAt)
+    const restarted: any = await tool.execute({ action: 'studio', fields_json: JSON.stringify({ op: 'feature_start', id: 'F-001' }) }, exec)
+    assert.equal(restarted.featureStatus, 'building')
+    assert.equal(await ticketStatus(), 'in_progress')
+    await fs.writeFile(path.join(projectDir, 'src', 'feature.txt'), 'inventory feature with clear full-bag rejection\n')
+    for (const args of [['commit', '-am', 'F-001 fix full-bag feedback', '--no-verify']]) {
+      const committed = spawnSync('git', args, {
+        cwd: projectDir, encoding: 'utf8',
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: 'Game Workflow Test', GIT_AUTHOR_EMAIL: 'test@local',
+          GIT_COMMITTER_NAME: 'Game Workflow Test', GIT_COMMITTER_EMAIL: 'test@local',
+        },
+      })
+      assert.equal(committed.status, 0, committed.stderr || committed.stdout)
+    }
+    const redelivered: any = await tool.execute({ action: 'studio', fields_json: JSON.stringify({ op: 'feature_submit', id: 'F-001', summary: '补上满仓拒绝提示。', checks: 'npm test passed' }) }, exec)
+    assert.equal(redelivered.featureStatus, 'playtest')
+    assert.equal(await ticketStatus(), 'review')
 
     // Real user selection of "验收通过" completes the packet and persists the timestamp.
     nextChoice = '验收通过'
@@ -298,6 +335,7 @@ test('game_workflow reuses the studio envelope and owner tool records real user 
     assert.equal(acceptChoice.decision, 'accepted')
     assert.equal(acceptChoice.feature.status, 'accepted')
     assert.ok(acceptChoice.feature.acceptedAt)
+    assert.equal(await ticketStatus(), 'done', 'the owner accepting the feature packet completes its linked requirements')
     const finalProject: any = await service.getProject({ path: projectDir })
     const acceptedFeature = finalProject.project.production.features[0]
     assert.equal(acceptedFeature.status, 'accepted')
